@@ -2,7 +2,7 @@ import { tracked } from "@glimmer/tracking";
 import Service from "@ember/service";
 
 import { readSetting, writeSetting } from "#utils/storage.ts";
-import { Synth } from "#utils/synth.ts";
+import { Synth, type Voice } from "#utils/synth.ts";
 
 const isVolume = (value: unknown): value is number =>
   typeof value === "number" && value >= 0 && value <= 1;
@@ -18,6 +18,7 @@ export default class AudioService extends Service {
 
   #context: AudioContext | undefined;
   #synth: Synth | undefined;
+  #pressedVoices = new Map<number, Voice>();
 
   /**
    * The synth starts on first use, because browsers keep audio off
@@ -54,6 +55,18 @@ export default class AudioService extends Service {
   togglePressedKeys = () => {
     this.playsPressedKeys = !this.playsPressedKeys;
     writeSetting("plays-pressed-keys", this.playsPressedKeys);
+  };
+
+  /** The sound of a key that the user presses */
+  pressKey = (midi: number, velocity: number) => {
+    this.releaseKey(midi);
+
+    if (this.playsPressedKeys) this.#pressedVoices.set(midi, this.wake().play(midi, velocity));
+  };
+
+  releaseKey = (midi: number) => {
+    this.#pressedVoices.get(midi)?.stop();
+    this.#pressedVoices.delete(midi);
   };
 
   /** Does not start the synth, when nothing played yet */

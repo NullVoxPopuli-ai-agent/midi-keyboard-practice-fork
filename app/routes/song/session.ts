@@ -62,7 +62,6 @@ export class PracticeSession {
 
   #modes = trackedMap<number, TrackMode>();
   #held = trackedMap<number, "hit" | "wrong" | "held">();
-  #pressedVoices = new Map<number, Voice>();
   /** The notes that the app plays now, with the track they belong to */
   #sounding = trackedMap<DueEvent["note"], Voice>();
   #currentEngine: PracticeEngine | undefined;
@@ -305,10 +304,7 @@ export class PracticeSession {
   /* The keys that the user presses ----------------------------------------- */
 
   #press = (midi: number, velocity: number) => {
-    const { audio } = this.#services;
-
-    this.#pressedVoices.get(midi)?.stop();
-    if (audio.playsPressedKeys) this.#pressedVoices.set(midi, audio.wake().play(midi, velocity));
+    this.#services.audio.pressKey(midi, velocity);
 
     const result = this.isPlaying ? this.#engine.press(midi) : "ignored";
 
@@ -319,8 +315,7 @@ export class PracticeSession {
   };
 
   #release = (midi: number) => {
-    this.#pressedVoices.get(midi)?.stop();
-    this.#pressedVoices.delete(midi);
+    this.#services.audio.releaseKey(midi);
     this.#held.delete(midi);
   };
 

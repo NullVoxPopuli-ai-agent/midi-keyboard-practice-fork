@@ -1,0 +1,121 @@
+import { module, test } from "qunit";
+
+import { DRILLS, type Question, questionsFor } from "#app/routes/fundamentals/drill/drills.ts";
+import { bestRoot, SCALES, toneName } from "#utils/theory.ts";
+
+const PIANO = { low: 21, high: 108 };
+const TWO_OCTAVES = { low: 48, high: 72 };
+
+function ask(id: string, item: string, options: { root?: number; hasExtra?: boolean } = {}) {
+  const drill = DRILLS.find((candidate) => candidate.id === id);
+
+  if (!drill) throw new Error(`No drill: ${id}`);
+
+  return questionsFor({
+    drill,
+    items: new Set([item]),
+    hasExtra: options.hasExtra ?? false,
+    rootPitch: options.root,
+    keyboard: PIANO,
+  }).flat();
+}
+
+const find = (questions: Question[], title: string) =>
+  questions.find((question) => question.title === title);
+
+const namesOf = (question: Question | undefined) =>
+  question?.steps.map((step) => step.names.map((name) => name.replace(/-?\d/, "")).join(" "));
+
+module("Unit | fundamentals", function () {
+  test("each scale is written with the fewest sharps and flats", function (assert) {
+    const major = SCALES[0]?.up ?? [];
+    const names = Array.from({ length: 12 }, (_, pitch) =>
+      toneName(bestRoot(60 + pitch, major), { letters: 0, keys: 0 }),
+    );
+
+    assert.deepEqual(names, ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]);
+  });
+
+  test("scales use each letter once, up and down", function (assert) {
+    assert.deepEqual(namesOf(find(ask("scales", "Major", { root: 3 }), "E♭ major")), [
+      ...["E♭", "F", "G", "A♭", "B♭", "C", "D", "E♭"],
+      ...["D", "C", "B♭", "A♭", "G", "F", "E♭"],
+    ]);
+    assert.deepEqual(
+      namesOf(find(ask("scales", "Melodic minor", { root: 9 }), "A melodic minor")),
+      [...["A", "B", "C", "D", "E", "F♯", "G♯", "A"], ...["G", "F", "E", "D", "C", "B", "A"]],
+    );
+  });
+
+  test("the notes of a chord skip letters", function (assert) {
+    assert.deepEqual(namesOf(find(ask("chords", "Minor", { root: 0 }), "C minor")), ["C E♭ G"]);
+    assert.deepEqual(namesOf(find(ask("chords", "Diminished 7", { root: 11 }), "B diminished 7")), [
+      "B D F A♭",
+    ]);
+  });
+
+  test("inversions start on another note of the chord", function (assert) {
+    const questions = ask("chords", "Major", { root: 0, hasExtra: true });
+
+    assert.deepEqual(namesOf(find(questions, "C major, 1st inversion")), ["E G C"]);
+    assert.deepEqual(namesOf(find(questions, "C major, 2nd inversion")), ["G C E"]);
+  });
+
+  test("intervals go up, and down when asked", function (assert) {
+    const up = ask("intervals", "Major third", { root: 0 });
+    const both = ask("intervals", "Major third", { root: 0, hasExtra: true });
+
+    assert.deepEqual(find(up, "Major third above C4")?.steps[0]?.keys, [60, 64]);
+    assert.strictEqual(find(up, "Major third below C4"), undefined);
+    assert.deepEqual(find(both, "Major third below C4")?.steps[0]?.names, ["A♭3", "C4"]);
+  });
+
+  test("the chords of a progression stay close together", function (assert) {
+    const question = find(
+      ask("progressions", "I – IV – V – I", { root: 0 }),
+      "I – IV – V – I in C major",
+    );
+
+    assert.deepEqual(namesOf(question), ["C E G", "C F A", "B D G", "C E G"]);
+    assert.deepEqual(
+      question?.steps.map((step) => step.label),
+      ["I", "IV", "V", "I"],
+    );
+  });
+
+  test("questions only use keys that the keyboard has", function (assert) {
+    for (const drill of DRILLS) {
+      const questions = questionsFor({
+        drill,
+        items: new Set(drill.items.map((item) => item.name)),
+        hasExtra: true,
+        rootPitch: undefined,
+        keyboard: TWO_OCTAVES,
+      }).flat();
+      const keys = questions.flatMap((question) => question.steps.flatMap((step) => step.keys));
+
+      assert.true(questions.length > 0, drill.name);
+      assert.deepEqual(
+        keys.filter((key) => key < 48 || key > 72),
+        [],
+        `${drill.name} fits`,
+      );
+    }
+  });
+
+  test("nothing to ask when nothing fits", function (assert) {
+    const [drill] = DRILLS.filter((candidate) => candidate.id === "scales");
+
+    if (!drill) throw new Error("No scales");
+
+    const questions = questionsFor({
+      drill,
+      items: new Set(["Major"]),
+      hasExtra: false,
+      rootPitch: 2,
+      keyboard: { low: 48, high: 60 },
+    });
+
+    assert.deepEqual(questions, []);
+  });
+});
