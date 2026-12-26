@@ -3,12 +3,12 @@ import { cached } from "@glimmer/tracking";
 import { LinkTo } from "@ember/routing";
 import { service } from "@ember/service";
 
+import AddSvg from "@material-symbols/svg-600/outlined/add.svg";
 import ArrowBackSvg from "@material-symbols/svg-600/outlined/arrow_back.svg";
-import ArrowDownSvg from "@material-symbols/svg-600/outlined/arrow_drop_down.svg";
-import ArrowUpSvg from "@material-symbols/svg-600/outlined/arrow_drop_up.svg";
 import FullscreenSvg from "@material-symbols/svg-600/outlined/fullscreen.svg";
 import PauseSvg from "@material-symbols/svg-600/outlined/pause-fill.svg";
 import PlaySvg from "@material-symbols/svg-600/outlined/play_arrow-fill.svg";
+import RemoveSvg from "@material-symbols/svg-600/outlined/remove.svg";
 import RepeatSvg from "@material-symbols/svg-600/outlined/repeat.svg";
 import StopSvg from "@material-symbols/svg-600/outlined/stop-fill.svg";
 import VolumeOffSvg from "@material-symbols/svg-600/outlined/volume_off.svg";
@@ -149,15 +149,18 @@ export class Player extends Component<Signature> {
           </Button>
         </div>
 
-        <ButtonGroup @orientation="vertical" aria-label="Speed" class="speed">
-          <Button aria-label="Faster" @onClick={{fn this.session.changeSpeed 1}}>
-            <Icon @svg={{ArrowUpSvg}} />
-          </Button>
-          <output>{{percent this.session.speed}}</output>
-          <Button aria-label="Slower" @onClick={{fn this.session.changeSpeed -1}}>
-            <Icon @svg={{ArrowDownSvg}} />
-          </Button>
-        </ButtonGroup>
+        <div class="speed">
+          <span id="speed-label">Speed</span>
+          <ButtonGroup aria-labelledby="speed-label">
+            <Button aria-label="Slower" @onClick={{fn this.session.changeSpeed -1}}>
+              <Icon @svg={{RemoveSvg}} />
+            </Button>
+            <output>{{percent this.session.speed}}</output>
+            <Button aria-label="Faster" @onClick={{fn this.session.changeSpeed 1}}>
+              <Icon @svg={{AddSvg}} />
+            </Button>
+          </ButtonGroup>
+        </div>
 
         <div class="toggles">
           <label>
@@ -305,9 +308,18 @@ export class Player extends Component<Signature> {
         font-size: 2rem;
       }
 
-      .speed output {
-        padding-inline: 0.5rem;
+      .speed {
+        display: grid;
+        justify-items: center;
+        gap: 0.25rem;
         font-size: 0.85rem;
+      }
+
+      .speed output {
+        /* as wide as "200%", so that the buttons stay in place */
+        width: 3.5rem;
+        align-content: center;
+        font-variant-numeric: tabular-nums;
         text-align: center;
         background: var(--app-background);
       }
