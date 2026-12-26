@@ -259,7 +259,7 @@ export class Player extends Component<Signature> {
         flex-direction: column;
         height: 100dvh;
         overflow: hidden;
-        background: #1a1a1a;
+        background: var(--app-panel);
       }
 
       .title {
@@ -294,7 +294,8 @@ export class Player extends Component<Signature> {
       }
 
       .next strong {
-        color: #ffa000;
+        color: var(--app-accent);
+        text-shadow: 0 0 0.75rem var(--app-accent);
       }
 
       .big {
@@ -304,15 +305,11 @@ export class Player extends Component<Signature> {
         font-size: 2rem;
       }
 
-      .big[aria-pressed="true"] {
-        border-bottom-color: #4db6ff;
-      }
-
       .speed output {
         padding-inline: 0.5rem;
         font-size: 0.85rem;
         text-align: center;
-        background: #0a0a0a;
+        background: var(--app-background);
       }
 
       .toggles {
@@ -340,7 +337,7 @@ export class Player extends Component<Signature> {
       }
 
       .seek {
-        --range-color: #0a7d0a;
+        --range-color: #087f9c;
       }
 
       .time {
@@ -349,17 +346,19 @@ export class Player extends Component<Signature> {
         display: grid;
         place-content: center;
         font-size: 0.8rem;
-        text-shadow: 0 0 3px #000;
+        text-shadow: 0 0 3px var(--app-background);
         pointer-events: none;
       }
 
       .notes {
         flex: 1;
         min-height: 0;
-        border-bottom: 4px solid #8b0000;
+        border-bottom: 3px solid var(--app-accent-2);
       }
 
       .keys {
+        position: relative;
+        box-shadow: 0 -0.5rem 1.25rem -0.5rem var(--app-accent-2);
         flex: 0 0 clamp(7rem, 20vh, 14rem);
         margin-bottom: 0.25rem;
       }

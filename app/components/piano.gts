@@ -108,41 +108,41 @@ export class Piano extends Component<Signature> {
       }
 
       .key[data-state="waiting"] {
-        --lit: #ffa000;
+        --lit: var(--app-accent);
       }
 
       .key[data-state="sounding"] {
-        --lit: #5b9bd5;
+        --lit: #7a63ff;
       }
 
       .key[data-state="hit"] {
-        --lit: #3fb950;
+        --lit: #3dffa0;
       }
 
       .key[data-state="wrong"] {
-        --lit: #e5484d;
+        --lit: var(--color-danger);
       }
 
       .key[data-state="held"] {
-        --lit: #9a9a9a;
+        --lit: #8fa3c8;
       }
 
       .white {
         height: 100%;
-        border: 1px solid #555;
+        border: 1px solid var(--app-background);
         border-top: 0;
         border-radius: 0 0 0.25rem 0.25rem;
         background:
-          linear-gradient(var(--lit), var(--lit)), linear-gradient(to bottom, #b4b4b4, #e2e2e2);
+          linear-gradient(var(--lit), var(--lit)), linear-gradient(to bottom, #2a3a60, #4b6194);
       }
 
       .black {
         z-index: 1;
         height: 64%;
-        border: 1px solid #000;
-        border-bottom: 0.4rem solid #3a3a3a;
+        border: 1px solid #02040a;
+        border-bottom: 0.4rem solid #17223d;
         border-radius: 0 0 0.2rem 0.2rem;
-        background: linear-gradient(var(--lit), var(--lit)), #1a1a1a;
+        background: linear-gradient(var(--lit), var(--lit)), #070b16;
       }
 
       .key[data-out-of-reach] {
@@ -150,6 +150,7 @@ export class Piano extends Component<Signature> {
       }
 
       .key[data-state="waiting"] {
+        box-shadow: 0 0 1.25rem var(--lit);
         animation: pulse 0.9s ease-in-out infinite alternate;
       }
 
@@ -158,7 +159,7 @@ export class Piano extends Component<Signature> {
         inset-inline: 0;
         bottom: 0.25rem;
         font-size: 0.7rem;
-        color: #444;
+        color: #b9c9ec;
         pointer-events: none;
       }
 

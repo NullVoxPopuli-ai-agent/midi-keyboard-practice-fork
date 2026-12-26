@@ -144,7 +144,7 @@ export class SongLibrary extends Component {
 
       .note {
         font-size: 2rem;
-        color: #ffa000;
+        color: var(--app-accent);
       }
 
       .about {

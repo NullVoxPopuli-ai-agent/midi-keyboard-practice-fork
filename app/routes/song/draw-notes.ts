@@ -1,15 +1,18 @@
 import { layoutKeys, pitchClass } from "#utils/notes.ts";
 import { isInRange, type NoteRange } from "#utils/range.ts";
 
-import { trackColor } from "./colors.ts";
+import { CANVAS_COLORS, trackColor } from "./colors.ts";
 
 import type { Bar, Note } from "#utils/song.ts";
 
 /** How many seconds of the song are on the screen */
 const VISIBLE_SECONDS = 4;
 
-/** Notes that the app plays are drawn weaker than the notes to practice */
-const LISTEN_ALPHA = 0.35;
+/** How strong the inside of a note is, when the user does not play it */
+const WEAK_FILL = 0.18;
+
+/** How far the notes to practice glow, in pixels */
+const GLOW = 14;
 
 /** Room between a note and the edge of its key, and between two notes in a row */
 const GAP = 1.5;
@@ -32,7 +35,7 @@ export function drawNotes(context: CanvasRenderingContext2D, scene: Scene) {
   const keys = layoutKeys(scene.keys.low, scene.keys.high);
   const yOf = (time: number) => height - ((time - position) / VISIBLE_SECONDS) * height;
 
-  context.fillStyle = "#000";
+  context.fillStyle = CANVAS_COLORS.background;
   context.fillRect(0, 0, width, height);
 
   // like on the keys, groups of C to E and F to B are easy to find
@@ -40,12 +43,18 @@ export function drawNotes(context: CanvasRenderingContext2D, scene: Scene) {
     if (key.isBlack) continue;
 
     if (pitchClass(key.midi) <= 4) {
-      context.fillStyle = "#1f1f1f";
+      context.fillStyle = CANVAS_COLORS.lane;
       context.fillRect(key.left * width, 0, key.width * width, height);
+    }
+
+    if (pitchClass(key.midi) === 0) {
+      context.fillStyle = CANVAS_COLORS.octaveLine;
+      context.fillRect(Math.round(key.left * width), 0, 1, height);
     }
   }
 
   drawBars(context, scene, yOf);
+  context.lineWidth = 1.5;
 
   const keyByNote = new Map(keys.map((key) => [key.midi, key]));
 
@@ -64,23 +73,28 @@ export function drawNotes(context: CanvasRenderingContext2D, scene: Scene) {
       context.beginPath();
       context.roundRect(x, bottom - noteHeight, noteWidth, noteHeight, 4);
 
-      context.globalAlpha = isPractice ? 1 : LISTEN_ALPHA;
+      const isReachable = isInRange(note.midi, reach);
+      const color =
+        isPractice && !isReachable ? CANVAS_COLORS.outOfReach : trackColor(note.trackId);
 
-      if (isPractice && !isInRange(note.midi, reach)) {
-        // the controller has no key for this note, so the app plays it
-        context.fillStyle = "#3a1719";
+      context.fillStyle = color;
+      context.strokeStyle = color;
+
+      if (isPractice && isReachable) {
+        context.shadowColor = color;
+        context.shadowBlur = GLOW;
         context.fill();
-        context.strokeStyle = "#e5484d";
-        context.lineWidth = 2;
-        context.stroke();
+        context.shadowBlur = 0;
       } else {
-        context.fillStyle = trackColor(note.trackId);
+        // the app plays this note, so it is only an outline
+        context.globalAlpha = WEAK_FILL;
         context.fill();
+        context.globalAlpha = isPractice ? 1 : 0.55;
+        context.stroke();
+        context.globalAlpha = 1;
       }
     }
   }
-
-  context.globalAlpha = 1;
 }
 
 function drawBars(
@@ -95,9 +109,9 @@ function drawBars(
 
     if (y < 0 || y > height + 20) continue;
 
-    context.fillStyle = "#4a4a4a";
+    context.fillStyle = CANVAS_COLORS.barLine;
     context.fillRect(0, y, width, 1);
-    context.fillStyle = "#8a8a8a";
+    context.fillStyle = CANVAS_COLORS.barNumber;
     context.fillText(String(bar.number), 6, y - 6);
   }
 }
