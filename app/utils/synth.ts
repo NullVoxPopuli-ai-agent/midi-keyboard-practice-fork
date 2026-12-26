@@ -104,7 +104,14 @@ export class Synth {
 
     const voice: Voice = {
       stop(delay = 0) {
-        const end = Math.max(context.currentTime + delay, start);
+        const end = context.currentTime + delay;
+
+        if (end < start) {
+          // the note is still to come, so it never makes a sound
+          source.stop(start);
+
+          return;
+        }
 
         envelope.gain.cancelAndHoldAtTime?.(end);
         envelope.gain.setTargetAtTime(0, end, RELEASE_SECONDS / 3);

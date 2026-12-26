@@ -7,6 +7,8 @@ Notes fall toward the keys, and playback waits until you press the right ones.
 - **Songs**: "Carol of the Bells" is built in. Drop other MIDI files on the start page. They stay in your browser.
 - **Parts**: for each track, choose Practice (you play it), Listen (the app plays it), or Off.
   Then choose the bars, or one of the named parts of the song.
+- **Fundamentals**: drills for notes, intervals, chords, scales, arpeggios, and chord progressions.
+  They only ask for keys that your controller has. You can also do most of them by ear.
 - **Range**: press the first and the last key of your controller once.
   Each song, track, and part then shows if it fits on those keys.
   When a note to practice has no key on your controller, the app plays it and does not wait for it.
@@ -20,6 +22,8 @@ Without a controller, you can click the keys on the screen.
 - `app/utils/range`: compares notes with the keys of the controller.
 - `app/utils/practice-engine`: decides what plays and where playback waits. It has no clock and no sound, so tests can step through it.
 - `app/utils/synth`: the piano sound, made with Web Audio.
+- `app/utils/theory`: how intervals, chords, and scales are built, and how their notes are written.
+- `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.
 - `app/routes/song/session`: connects these to the screen, the clock, and the controller.
 
 `node scripts/build-carol-of-the-bells.mjs` writes the built-in song.

@@ -9,4 +9,7 @@ export default class Router extends EmbroiderRouter {
 
 Router.map(function () {
   this.route("song", { path: "/songs/:song_id" });
+  this.route("fundamentals", function () {
+    this.route("drill", { path: "/:drill_id" });
+  });
 });

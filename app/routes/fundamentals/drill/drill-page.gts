@@ -1,0 +1,308 @@
+import Component from "@glimmer/component";
+import { LinkTo } from "@ember/routing";
+import { service } from "@ember/service";
+
+import { Button } from "nvp.ui/button";
+import { StatusBar } from "nvp.ui/status-bar";
+import { ToggleButton } from "nvp.ui/toggle-button";
+
+import { PageHeader } from "#components/page-header.gts";
+import { Piano } from "#components/piano.gts";
+import { describeRange } from "#utils/range.ts";
+import { rootsOf, toneName } from "#utils/theory.ts";
+
+import { type Drill, DRILLS, type Step } from "./drills.ts";
+import { DrillSession } from "./session.ts";
+
+import type Owner from "@ember/owner";
+import type AudioService from "#services/audio.ts";
+import type KeyboardService from "#services/keyboard.ts";
+import type MidiService from "#services/midi.ts";
+
+const ROOTS = Array.from({ length: 12 }, (_, pitch) => ({
+  pitch,
+  name: rootsOf(pitch)
+    .map((root) => toneName(root, { letters: 0, keys: 0 }))
+    .join(" / "),
+}));
+
+const HIDDEN = "?";
+
+export interface Signature {
+  Args: { drill: Drill };
+}
+
+export class DrillPage extends Component<Signature> {
+  @service declare audio: AudioService;
+  @service declare keyboard: KeyboardService;
+  @service declare midi: MidiService;
+
+  session: DrillSession;
+
+  constructor(owner: Owner, args: Signature["Args"]) {
+    super(owner, args);
+    this.session = new DrillSession(this, args.drill, {
+      audio: this.audio,
+      keyboard: this.keyboard,
+      midi: this.midi,
+    });
+  }
+
+  get hasItems() {
+    return this.args.drill.items.length > 1;
+  }
+
+  isOn = (name: string) => this.session.items.has(name);
+
+  isRoot = (pitch: number) => this.session.rootPitch === pitch;
+
+  chooseRoot = (event: Event) => {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+
+    const { value } = event.target;
+
+    this.session.setRootPitch(value === "" ? undefined : Number(value));
+  };
+
+  isPast = (index: number) => index < (this.session.progress?.step ?? 0);
+
+  isCurrent = (index: number) => index === this.session.progress?.step;
+
+  /** The names of keys are the answer, so they show after the step, or as help */
+  textOf = (step: Step, index: number) => {
+    const isShown = this.isPast(index) || (this.session.isHelping && !this.session.isTitleHidden);
+    const names = isShown ? step.names.join(" ") : HIDDEN;
+
+    return step.label ? `${step.label}: ${names}` : names;
+  };
+
+  <template>
+    <div class="page">
+      <PageHeader @onKeyboardOpen={{this.session.pause}} @onKeyboardClose={{this.session.resume}} />
+
+      <nav class="drills" aria-label="Drills">
+        {{#each this.drills key="id" as |drill|}}
+          <LinkTo @route="fundamentals.drill" @model={{drill.id}} class="nvp__button drill">
+            {{drill.name}}
+          </LinkTo>
+        {{/each}}
+      </nav>
+
+      <div class="choices">
+        {{#if this.hasItems}}
+          <div class="items" role="group" aria-label="What to practice">
+            {{#each @drill.items as |item|}}
+              <ToggleButton
+                @pressed={{this.isOn item.name}}
+                @onClick={{fn this.session.toggleItem item.name}}
+              >{{item.name}}</ToggleButton>
+            {{/each}}
+          </div>
+        {{/if}}
+
+        <div class="switches">
+          <label>
+            {{if (eq @drill.id "notes") "Note" "Root"}}
+            <select {{on "change" this.chooseRoot}}>
+              <option value="">Any</option>
+              {{#each this.roots as |root|}}
+                <option value={{root.pitch}} selected={{this.isRoot root.pitch}}>
+                  {{root.name}}
+                </option>
+              {{/each}}
+            </select>
+          </label>
+
+          {{#if @drill.extra}}
+            <label>
+              <input
+                type="checkbox"
+                checked={{this.session.hasExtra}}
+                {{on "change" this.session.toggleExtra}}
+              />
+              {{@drill.extra}}
+            </label>
+          {{/if}}
+
+          <label>
+            <input
+              type="checkbox"
+              checked={{this.session.showsKeys}}
+              {{on "change" this.session.toggleShowsKeys}}
+            />
+            Show the keys
+          </label>
+
+          {{#if @drill.isByEar}}
+            <label>
+              <input
+                type="checkbox"
+                checked={{this.session.isByEar}}
+                {{on "change" this.session.toggleByEar}}
+              />
+              By ear
+            </label>
+          {{/if}}
+        </div>
+      </div>
+
+      <main class="question">
+        {{#if this.session.question}}
+          <p class="task">{{@drill.task}}</p>
+
+          <h1 class="title" data-test-title>
+            {{if this.session.isTitleHidden this.session.question.clue this.session.question.title}}
+          </h1>
+
+          <ol class="steps" aria-label="What to play">
+            {{#each this.session.question.steps as |step index|}}
+              <li
+                class="step"
+                data-past={{this.isPast index}}
+                data-current={{this.isCurrent index}}
+              >{{this.textOf step index}}</li>
+            {{/each}}
+          </ol>
+
+          <div class="actions">
+            <Button @onClick={{this.session.hear}}>Hear it</Button>
+            <Button @onClick={{this.session.next}}>Skip</Button>
+          </div>
+
+          <p class="score">
+            {{this.session.answeredWithoutMistake}}
+            of
+            {{this.session.answered}}
+            without a mistake
+          </p>
+        {{else}}
+          <StatusBar @variant="error">
+            Nothing that you picked fits on your keyboard ({{describeRange this.keyboard.range}}).
+            Pick something smaller, or another root.
+          </StatusBar>
+        {{/if}}
+      </main>
+
+      <div class="keys">
+        <Piano
+          @keys={{this.keyboard.range}}
+          @reach={{this.keyboard.range}}
+          @keyState={{this.session.keyState}}
+          @onPress={{this.midi.press}}
+          @onRelease={{this.midi.release}}
+        />
+      </div>
+    </div>
+
+    <style scoped>
+      .page {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        min-height: 100dvh;
+      }
+
+      .drills,
+      .choices {
+        padding-inline: 2rem;
+      }
+
+      .drills,
+      .items,
+      .switches,
+      .steps,
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .drill {
+        text-decoration: none;
+      }
+
+      .drill:global(.active) {
+        border-color: var(--app-accent);
+        color: var(--app-accent);
+      }
+
+      .choices {
+        display: grid;
+        gap: 1rem;
+      }
+
+      .switches {
+        gap: 1.5rem;
+      }
+
+      .switches select {
+        margin-left: 0.25rem;
+        padding: 0.25rem;
+        border: 1px solid var(--app-line);
+        border-radius: 0.25rem;
+        background: var(--app-panel);
+        color: inherit;
+        font: inherit;
+      }
+
+      .question {
+        flex: 1;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 1rem;
+      }
+
+      .task,
+      .title,
+      .score,
+      .steps {
+        margin: 0;
+      }
+
+      .task,
+      .score {
+        opacity: 0.75;
+      }
+
+      .title {
+        font-size: 3rem;
+        color: var(--app-accent);
+        text-shadow: 0 0 1.5rem color-mix(in oklab, var(--app-accent) 60%, transparent);
+      }
+
+      .steps {
+        justify-content: center;
+        max-width: 60rem;
+        padding: 0;
+        list-style: none;
+      }
+
+      .step {
+        min-width: 2.75rem;
+        padding: 0.35rem 0.6rem;
+        border: 1px solid var(--app-line);
+        border-radius: 0.25rem;
+        text-align: center;
+      }
+
+      .step[data-current] {
+        border-color: var(--app-accent-2);
+        box-shadow: 0 0 0.75rem var(--app-accent-2);
+      }
+
+      .step[data-past] {
+        border-color: #3dffa0;
+        color: #3dffa0;
+      }
+
+      .keys {
+        height: clamp(8rem, 24vh, 16rem);
+        border-top: 3px solid var(--app-accent-2);
+      }
+    </style>
+  </template>
+
+  drills = DRILLS;
+  roots = ROOTS;
+}

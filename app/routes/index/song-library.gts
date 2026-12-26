@@ -10,8 +10,7 @@ import { StatusBar } from "nvp.ui/status-bar";
 
 import { FitBadge } from "#components/fit-badge.gts";
 import { Icon } from "#components/icon.gts";
-import { KeyboardDialog } from "#components/keyboard-dialog.gts";
-import { describeRange } from "#utils/range.ts";
+import { PageHeader } from "#components/page-header.gts";
 import { formatTime } from "#utils/time.ts";
 
 import type KeyboardService from "#services/keyboard.ts";
@@ -27,21 +26,10 @@ export class SongLibrary extends Component {
   fitOf = (track: Track) => this.keyboard.checkFit(track.notes);
 
   <template>
-    <main class="library">
-      <header>
-        <div>
-          <h1>Songs</h1>
-          <p>Playback waits until you press the right key.</p>
-        </div>
+    <PageHeader />
 
-        <div class="keyboard">
-          <span>
-            Your keyboard:
-            <strong>{{this.keyboard.size}} keys, {{describeRange this.keyboard.range}}</strong>
-          </span>
-          <KeyboardDialog />
-        </div>
-      </header>
+    <main class="library">
+      <h1 class="intro">Pick a song. Playback waits until you press the right key.</h1>
 
       <ul class="songs">
         {{#each this.library.entries key="id" as |entry|}}
@@ -101,25 +89,13 @@ export class SongLibrary extends Component {
         gap: 1.5rem;
         max-width: 64rem;
         margin-inline: auto;
-        padding: 3rem 2rem;
+        padding: 2rem;
       }
 
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: end;
-        gap: 2rem;
-      }
-
-      h1,
-      p {
+      .intro {
         margin: 0;
-      }
-
-      .keyboard {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
+        font-size: 1rem;
+        font-weight: 400;
       }
 
       .songs,

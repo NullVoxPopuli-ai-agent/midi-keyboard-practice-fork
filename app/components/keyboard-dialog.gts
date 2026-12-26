@@ -234,18 +234,21 @@ export interface Signature {
   Args: {
     /** Called when the dialog opens, for example to pause playback */
     onOpen?: () => void;
+    onClose?: () => void;
   };
 }
 
 /** A button that opens the settings for the MIDI controller */
 export class KeyboardDialog extends Component<Signature> {
+  close = () => this.args.onClose?.();
+
   open = (openDialog: () => void) => {
     this.args.onOpen?.();
     openDialog();
   };
 
   <template>
-    <Dialog as |d|>
+    <Dialog @onClose={{this.close}} as |d|>
       <Button {{d.focusOnClose}} @onClick={{fn this.open d.open}}>
         <:start><Icon @svg={{PianoSvg}} /></:start>
         <:text>MIDI</:text>
