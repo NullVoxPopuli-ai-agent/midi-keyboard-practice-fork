@@ -1,2 +1,105 @@
 # midi-keyboard-practice
-practice getting used to finger movements on midi keyboards
+
+Practice getting used to finger movements on MIDI keyboards.
+
+Notes fall toward the keys, and playback waits until you press the right ones.
+
+- **Songs**: "Carol of the Bells" is built in. Drop other MIDI files on the start page. They stay in your browser.
+- **Parts**: for each track, choose Practice (you play it), Listen (the app plays it), or Off.
+  Then choose the bars, or one of the named parts of the song.
+- **Range**: press the first and the last key of your controller once.
+  Each song, track, and part then shows if it fits on those keys.
+  When a note to practice has no key on your controller, the app plays it and does not wait for it.
+
+It needs a browser with [Web MIDI](https://caniuse.com/midi), such as Chrome, Edge, or Firefox, and a big screen.
+Without a controller, you can click the keys on the screen.
+
+## How it works
+
+- `app/utils/song`: reads a MIDI file into tracks, bars, and named parts.
+- `app/utils/range`: compares notes with the keys of the controller.
+- `app/utils/practice-engine`: decides what plays and where playback waits. It has no clock and no sound, so tests can step through it.
+- `app/utils/synth`: the piano sound, made with Web Audio.
+- `app/routes/song/session`: connects these to the screen, the clock, and the controller.
+
+`node scripts/build-carol-of-the-bells.mjs` writes the built-in song.
+Its notes are from the 1916 score by Mykola Leontovych, which is in the public domain.
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js >= 24
+- pnpm
+
+### Installation
+
+```sh
+pnpm install
+```
+
+### Development
+
+To start the local development server:
+
+```sh
+pnpm dev
+```
+
+### Production build
+
+To build the app, then serve the build on `$PORT` (default 4200):
+
+```sh
+pnpm build
+pnpm preview
+```
+
+## Features & Tooling
+
+### Styling
+
+#### Scoped CSS
+
+[ember-scoped-css](https://github.com/auditboard/ember-scoped-css) scopes the CSS of each component to that component.
+Put the CSS in a `<style scoped>` block in the template, or in a `.css` file next to the component.
+
+### GitHub Actions
+
+Continuous Integration (CI) is configured under `.github/workflows/ci.yml` for automated testing and linting.
+
+### Icons
+
+[@svg-jar/plugin](https://github.com/svg-jar/plugin) turns each imported `.svg` file into a component.
+The build puts the icons into a sprite sheet.
+
+```gjs
+import Arrow from "#app/icons/arrow.svg";
+
+<template><Arrow class="icon" aria-hidden="true" /></template>
+```
+
+### Routes
+
+Each route has a folder in `app/routes/`, for example `app/routes/about/`:
+
+- `+route`: the Route class, when the route loads data.
+- `+template`: the template.
+- `+controller`: the Controller, only for query params.
+
+Components, helpers, and other files that only one route uses go in the same folder.
+
+### Prettier
+
+Code formatting is managed with [Prettier](https://prettier.io/).
+
+- `pnpm format` - Format code
+- `pnpm lint:prettier` - Check code formatting
+
+### TypeScript
+
+This project uses TypeScript 7 and [ember-content-mapper](https://github.com/NullVoxPopuli/ember-content-mapper) for static type checking.
+
+- `pnpm lint:types` - Typecheck code with TypeScript
+- Imports of `.gts` and `.gjs` modules must include the extension
+- Editor setup: see [ember-content-mapper's editors section](https://github.com/NullVoxPopuli/ember-content-mapper#editors)
