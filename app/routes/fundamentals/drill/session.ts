@@ -2,7 +2,10 @@ import { cached, tracked } from "@glimmer/tracking";
 import { associateDestroyableChild, registerDestructor } from "@ember/destroyable";
 import { trackedMap, trackedSet } from "@ember/reactive/collections";
 
-import { type Drill, type Question, questionsFor } from "./drills.ts";
+import { noteName } from "#utils/notes.ts";
+import { nameKeys } from "#utils/theory.ts";
+
+import { type Drill, isPlayable, type Question, questionsFor } from "./drills.ts";
 
 import type AudioService from "#services/audio.ts";
 import type KeyboardService from "#services/keyboard.ts";
@@ -23,19 +26,38 @@ interface Services {
   midi: MidiService;
 }
 
+/** The wrong chord that the user played */
+interface WrongChord {
+  /** "C minor", or the names of the keys when they are no chord that has a name here */
+  played: string;
+  /** What it had to be */
+  wanted: string;
+  /** The right chord, but not the right keys, such as with one note an octave away */
+  isOnlyMisplaced: boolean;
+}
+
 /** How far the user is in one question */
 class Progress {
-  readonly question: Question;
+  readonly #keyboard: KeyboardService;
 
+  @tracked question: Question;
   @tracked step = 0;
   @tracked mistakes = 0;
-  /** Wrong keys since the last step that was right */
+  /** Mistakes since the last step that was right */
   @tracked mistakesInStep = 0;
+  @tracked wrongChord: WrongChord | undefined;
   /** The keys of the current step that were already pressed */
   pressed = trackedSet<number>();
 
-  constructor(question: Question) {
+  /** The keys that went down in this step, and are still down */
+  #down = new Set<number>();
+  /** A wrong chord is one mistake, and not one for each of its keys */
+  #isCounted = false;
+  #isRejected = false;
+
+  constructor(question: Question, keyboard: KeyboardService) {
     this.question = question;
+    this.#keyboard = keyboard;
   }
 
   get isDone() {
@@ -43,33 +65,112 @@ class Progress {
   }
 
   get missing() {
-    const keys = this.question.steps[this.step]?.keys ?? [];
+    return this.#keys.filter((key) => !this.pressed.has(key));
+  }
 
-    return keys.filter((key) => !this.pressed.has(key));
+  get #keys() {
+    return this.question.steps[this.step]?.keys ?? [];
   }
 
   press(key: number) {
-    if (!this.missing.includes(key)) {
-      // the same key twice is not a mistake
-      if (this.pressed.has(key)) return "hit";
+    if (this.step === 0 && this.pressed.size === 0 && this.#down.size === 0) this.#moveTo(key);
 
-      this.mistakes++;
-      this.mistakesInStep++;
-      // a chord counts only when no other key is in it
-      this.pressed.clear();
+    const keys = this.#keys;
+    const isRight = keys.includes(key);
 
-      return "wrong";
+    if (keys.length === 1) {
+      if (isRight) this.#finishStep();
+      else this.#countMistake();
+
+      return isRight ? "hit" : "wrong";
     }
 
-    this.pressed.add(key);
+    this.#down.add(key);
 
-    if (this.missing.length === 0) {
-      this.pressed.clear();
-      this.mistakesInStep = 0;
-      this.step++;
+    const hasWrongKey = [...this.#down].some((down) => !keys.includes(down));
+
+    if (!hasWrongKey) {
+      // all that are down, so that the user can fix a chord by moving one finger
+      for (const down of this.#down) this.pressed.add(down);
+      if (this.missing.length === 0) this.#finishStep();
+
+      return "hit";
     }
 
-    return "hit";
+    const played = new Set([...this.pressed, ...this.#down]);
+
+    this.pressed.clear();
+    if (!this.#isCounted) this.#countMistake();
+    this.#isCounted = true;
+    if (played.size >= keys.length) this.#reject([...played]);
+
+    return isRight ? "hit" : "wrong";
+  }
+
+  release(key: number) {
+    if (!this.#down.has(key)) return;
+
+    // all keys were right, but the user lets go of a chord that has too few of them
+    if (this.#down.size >= 3 && !this.#isRejected) {
+      if (!this.#isCounted) this.#countMistake();
+      this.#reject([...new Set([...this.pressed, ...this.#down])]);
+      this.pressed.clear();
+    }
+
+    this.#down.delete(key);
+
+    if (this.#down.size === 0) {
+      this.#isCounted = false;
+      this.#isRejected = false;
+    }
+  }
+
+  /** The first key decides the octave, when the question leaves it open */
+  #moveTo(key: number) {
+    const { question } = this;
+
+    if (!question.move || this.#keys.includes(key)) return;
+
+    const same = this.#keys.find((wanted) => wanted % 12 === key % 12);
+
+    if (same === undefined) return;
+
+    const moved = question.move(key - same);
+
+    if (isPlayable(moved, this.#keyboard.range)) this.question = moved;
+  }
+
+  #finishStep() {
+    this.pressed.clear();
+    this.#down.clear();
+    this.#isCounted = false;
+    this.#isRejected = false;
+    this.mistakesInStep = 0;
+    this.wrongChord = undefined;
+    this.step++;
+  }
+
+  #countMistake() {
+    this.mistakes++;
+    this.mistakesInStep++;
+  }
+
+  #reject(keys: number[]) {
+    this.#isRejected = true;
+
+    const wanted = this.question.steps[this.step]?.chord ?? "";
+    const name = nameKeys(keys);
+
+    this.wrongChord = {
+      played:
+        name ??
+        keys
+          .toSorted((a, b) => a - b)
+          .map(noteName)
+          .join(" + "),
+      wanted,
+      isOnlyMisplaced: name !== undefined && name === nameKeys(this.#keys),
+    };
   }
 }
 
@@ -141,7 +242,7 @@ export class DrillSession {
 
     this.#lastTitle = question.title;
 
-    return new Progress(question);
+    return new Progress(question, this.#services.keyboard);
   }
 
   get question() {
@@ -151,6 +252,26 @@ export class DrillSession {
   /** By ear, the title is the answer, so it shows only at the end */
   get isTitleHidden() {
     return this.isByEar && !this.progress?.isDone;
+  }
+
+  /** What was wrong with the last chord */
+  get feedback() {
+    const { progress } = this;
+    const wrongChord = progress?.wrongChord;
+
+    if (!wrongChord) return;
+
+    const { played, wanted, isOnlyMisplaced } = wrongChord;
+
+    if (isOnlyMisplaced) {
+      const hint =
+        progress.step > 0 ? "Stay near the chord before." : "Play the keys close together.";
+
+      return `That's ${played}, but with other keys. ${hint}`;
+    }
+
+    // by ear, the name of the chord is the answer
+    return this.isTitleHidden ? `No, that's ${played}` : `No, that's ${played}, not ${wanted}`;
   }
 
   get isHelping() {
@@ -244,6 +365,7 @@ export class DrillSession {
   #release = (midi: number) => {
     this.#services.audio.releaseKey(midi);
     this.#held.delete(midi);
+    this.progress?.release(midi);
   };
 
   keyState = (midi: number) => {

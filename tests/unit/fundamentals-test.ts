@@ -1,7 +1,7 @@
 import { module, test } from "qunit";
 
 import { DRILLS, type Question, questionsFor } from "#app/routes/fundamentals/drill/drills.ts";
-import { bestRoot, SCALES, toneName } from "#utils/theory.ts";
+import { bestRoot, nameKeys, SCALES, toneName } from "#utils/theory.ts";
 
 const PIANO = { low: 21, high: 108 };
 const TWO_OCTAVES = { low: 48, high: 72 };
@@ -117,5 +117,29 @@ module("Unit | fundamentals", function () {
     });
 
     assert.deepEqual(questions, []);
+  });
+});
+
+module("Unit | nameKeys", function () {
+  test("it names chords in any order and octave", function (assert) {
+    assert.strictEqual(nameKeys([67, 60, 64]), "C major");
+    assert.strictEqual(nameKeys([48, 64, 67, 72]), "C major", "spread, and with a double note");
+    assert.strictEqual(nameKeys([63, 67, 70]), "E♭ major");
+    assert.strictEqual(nameKeys([55, 60, 64]), "C major, 2nd inversion");
+  });
+
+  test("the lowest key is the root when a chord has two names", function (assert) {
+    assert.true(nameKeys([60, 62, 67])?.startsWith("C "));
+    assert.true(nameKeys([67, 72, 74])?.startsWith("G "));
+  });
+
+  test("two keys are an interval", function (assert) {
+    assert.strictEqual(nameKeys([60, 63]), "a minor third above C4");
+    assert.strictEqual(nameKeys([60, 72]), "an octave above C4");
+  });
+
+  test("not all keys have a name together", function (assert) {
+    assert.strictEqual(nameKeys([60]), undefined);
+    assert.strictEqual(nameKeys([60, 61, 62]), undefined);
   });
 });

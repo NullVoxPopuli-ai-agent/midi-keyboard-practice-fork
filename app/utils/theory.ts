@@ -222,3 +222,53 @@ export function closestVoicing(chord: readonly Tone[], previous: readonly Tone[]
     )
     .reduce((best, voicing) => (distance(voicing) < distance(best) ? voicing : best));
 }
+
+const INVERSIONS = ["", ", 1st inversion", ", 2nd inversion", ", 3rd inversion"];
+
+/** "C minor, 1st inversion" */
+export function chordTitle(root: Root, { name }: Formula, inversion: number) {
+  const rootName = toneName(root, { letters: 0, keys: 0 });
+
+  return `${rootName} ${name.toLowerCase()}${INVERSIONS[inversion] ?? ""}`;
+}
+
+/** "a minor third above C4" */
+export function intervalTitle(root: Root, midi: number, { name }: Formula, direction: 1 | -1) {
+  const article = name === "Octave" ? "an" : "a";
+  const from = toneNameAt(root, midi, { letters: 0, keys: 0 });
+
+  return `${article} ${name.toLowerCase()} ${direction === 1 ? "above" : "below"} ${from}`;
+}
+
+/**
+ * Finds the name of the keys that are pressed together, in any octave and any order.
+ *
+ * Some chords have two names: C sus2 and G sus4 have the same notes.
+ * Then the lowest key is the root, if it can be.
+ */
+export function nameKeys(keys: readonly number[]): string | undefined {
+  const sorted = keys.toSorted((a, b) => a - b);
+  const [lowest, second] = sorted;
+
+  if (lowest === undefined || second === undefined) return;
+  if (sorted.length === 2) return nameInterval(lowest, second);
+
+  const pitches = new Set(sorted.map((key) => key % 12));
+
+  for (const key of sorted) {
+    for (const chord of [...TRIADS, ...SEVENTH_CHORDS]) {
+      const chordPitches = chord.tones.map((tone) => (key + tone.keys) % 12);
+
+      if (chordPitches.length !== pitches.size) continue;
+      if (!chordPitches.every((pitch) => pitches.has(pitch))) continue;
+
+      return chordTitle(bestRoot(key, chord.tones), chord, chordPitches.indexOf(lowest % 12));
+    }
+  }
+}
+
+function nameInterval(low: number, high: number) {
+  const found = INTERVALS.find(({ tones: [, top] }) => top?.keys === high - low);
+
+  return found && intervalTitle(bestRoot(low, found.tones), low, found, 1);
+}

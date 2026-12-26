@@ -1,10 +1,13 @@
 import { isInRange, type NoteRange } from "#utils/range.ts";
 import {
   bestRoot,
+  chordTitle,
   closestVoicing,
   type Formula,
   INTERVALS,
+  intervalTitle,
   invert,
+  nameKeys,
   OCTAVE,
   PROGRESSIONS,
   type Root,
@@ -24,6 +27,8 @@ export interface Step {
   names: readonly string[];
   /** For a chord in a progression: "IV" */
   label?: string;
+  /** What the keys are together, to use in a sentence: "C major" */
+  chord?: string;
 }
 
 export interface Question {
@@ -31,6 +36,11 @@ export interface Question {
   /** What to say when the user has to find out the title by ear */
   clue: string;
   steps: readonly Step[];
+  /**
+   * The same question, some keys higher or lower.
+   * Only for a title that names no octave, because then every octave is right.
+   */
+  move?: (keys: number) => Question;
 }
 
 /** Makes the question for a root key */
@@ -51,17 +61,27 @@ export interface Drill {
   isByEar: boolean;
 }
 
-function toStep(root: Root, rootMidi: number, tones: readonly Tone[], label?: string): Step {
+function toStep(
+  root: Root,
+  rootMidi: number,
+  tones: readonly Tone[],
+  about: Pick<Step, "label" | "chord"> = {},
+): Step {
   const sorted = tones.toSorted((a, b) => a.keys - b.keys);
 
   return {
     keys: sorted.map((tone) => rootMidi + tone.keys),
     names: sorted.map((tone) => toneNameAt(root, rootMidi, tone)),
-    label,
+    ...about,
   };
 }
 
 const UNISON: Tone = { letters: 0, keys: 0 };
+
+const anyOctave =
+  (ask: Ask): Ask =>
+  (midi) => ({ ...ask(midi), move: (keys) => anyOctave(ask)(midi + keys) });
+
 const startsOn = (step: Step | undefined) => `Starts on ${step?.names[0] ?? ""}`;
 
 const askNote: Ask = (midi) => {
@@ -75,8 +95,9 @@ const askNote: Ask = (midi) => {
 };
 
 const askInterval =
-  ({ name, tones }: Formula, direction: 1 | -1): Ask =>
+  (interval: Formula, direction: 1 | -1): Ask =>
   (midi) => {
+    const { name, tones } = interval;
     const directed = tones.map(({ letters, keys }) => ({
       // "|| 0" because -0 is not equal to 0 in tests
       letters: letters * direction || 0,
@@ -89,24 +110,24 @@ const askInterval =
     return {
       title: `${name} ${side} ${from}`,
       clue: `${from}, and a note ${side} it`,
-      steps: [toStep(root, midi, directed)],
+      steps: [
+        toStep(root, midi, directed, { chord: intervalTitle(root, midi, interval, direction) }),
+      ],
     };
   };
 
-const INVERSIONS = ["", ", 1st inversion", ", 2nd inversion", ", 3rd inversion"];
-
-const askChord =
-  ({ name, tones }: Formula, inversion: number): Ask =>
-  (midi) => {
-    const root = bestRoot(midi, tones);
-    const step = toStep(root, midi, invert(tones, inversion));
+const askChord = (chord: Formula, inversion: number): Ask =>
+  anyOctave((midi) => {
+    const root = bestRoot(midi, chord.tones);
+    const title = chordTitle(root, chord, inversion);
+    const step = toStep(root, midi, invert(chord.tones, inversion), { chord: title });
 
     return {
-      title: `${toneName(root, UNISON)} ${name.toLowerCase()}${INVERSIONS[inversion] ?? ""}`,
+      title,
       clue: `Lowest note: ${step.names[0] ?? ""}`,
       steps: [step],
     };
-  };
+  });
 
 const askLine =
   (name: string, up: readonly Tone[], down: readonly Tone[] = up): Ask =>
@@ -133,7 +154,9 @@ const askProgression =
     const steps = chords.map((chord) => {
       previous = previous ? closestVoicing(chord.tones, previous) : chord.tones;
 
-      return toStep(root, midi, previous, chord.numeral);
+      const step = toStep(root, midi, previous, { label: chord.numeral });
+
+      return { ...step, chord: `${chord.numeral} (${nameKeys(step.keys) ?? ""})` };
     });
 
     return { title: `${name} in ${toneName(root, UNISON)} major`, clue: startsOn(steps[0]), steps };
@@ -202,7 +225,7 @@ export const DRILLS: readonly Drill[] = [
     task: "Play the chords in order. Each one is close to the one before.",
     items: PROGRESSIONS.map((progression) => ({
       name: progression.name,
-      asks: [askProgression(progression)],
+      asks: [anyOctave(askProgression(progression))],
     })),
     start: ["I – IV – V – I"],
     isByEar: false,
@@ -249,6 +272,7 @@ export function questionsFor(choices: Choices): Question[][] {
     .filter((questions) => questions.length > 0);
 }
 
-function isPlayable({ steps }: Question, range: NoteRange) {
+/** If the range has all keys of the question */
+export function isPlayable({ steps }: Question, range: NoteRange) {
   return steps.every((step) => step.keys.every((key) => isInRange(key, range)));
 }

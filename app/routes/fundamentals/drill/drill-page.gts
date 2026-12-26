@@ -164,6 +164,9 @@ export class DrillPage extends Component<Signature> {
             {{/each}}
           </ol>
 
+          {{! Always there, so that screen readers read it and the page does not move }}
+          <p class="feedback" role="status" data-test-feedback>{{this.session.feedback}}</p>
+
           <div class="actions">
             <Button @onClick={{this.session.hear}}>Hear it</Button>
             <Button @onClick={{this.session.next}}>Skip</Button>
@@ -269,6 +272,14 @@ export class DrillPage extends Component<Signature> {
         font-size: 3rem;
         color: var(--app-accent);
         text-shadow: 0 0 1.5rem color-mix(in oklab, var(--app-accent) 60%, transparent);
+      }
+
+      .feedback {
+        min-height: 2rem;
+        margin: 0;
+        font-size: 1.35rem;
+        font-weight: 600;
+        color: var(--color-danger);
       }
 
       .steps {
