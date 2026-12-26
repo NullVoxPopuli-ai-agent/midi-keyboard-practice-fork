@@ -51,6 +51,10 @@ module("Application | fundamentals", function (hooks) {
     }
 
     assert.dom(".score, main").includesText("1 of 1 without a mistake");
+
+    // held keys do not light up, and the next chord can have some of them
+    for (const key of keys) await controller.release(key);
+
     await waitUntil(() => document.querySelector(TITLE)?.textContent !== title);
     assert.strictEqual(litKeys().length, 3, "there is a new question");
   });
@@ -71,6 +75,74 @@ module("Application | fundamentals", function (hooks) {
     assert.strictEqual(key % 12, 0);
     await controller.press(key);
     assert.dom("main").includesText("0 of 1 without a mistake");
+  });
+
+  test("a wrong chord gets its name", async function (assert) {
+    const FEEDBACK = "[data-test-feedback]";
+    const play = async (...keys: number[]) => {
+      for (const key of keys) await controller.press(key);
+      for (const key of keys) await controller.release(key);
+    };
+
+    await visit("/fundamentals/chords");
+    await click(control("button", "Minor"));
+    await fillIn("select", "0");
+    assert.dom(TITLE).hasText("C major");
+    assert.dom(FEEDBACK).hasText("");
+
+    await play(60, 63, 67);
+    assert.dom(FEEDBACK).hasText("No, that's C minor, not C major");
+
+    await play(57, 60, 64);
+    assert.dom(FEEDBACK).hasText("No, that's A minor, not C major");
+
+    await play(64, 67, 72);
+    assert.dom(FEEDBACK).hasText("No, that's C major, 1st inversion, not C major");
+
+    await play(60, 61, 62);
+    assert.dom(FEEDBACK).hasText("No, that's C4 + C♯4 + D4, not C major");
+
+    // the same chord in another octave is right
+    await play(72, 76, 79);
+    assert.dom(FEEDBACK).hasText("");
+    assert.dom("main").includesText("0 of 1 without a mistake");
+  });
+
+  test("moving one finger fixes a wrong chord", async function (assert) {
+    await visit("/fundamentals/chords");
+    await click(control("button", "Minor"));
+    await fillIn("select", "0");
+
+    for (const key of [60, 63, 67]) await controller.press(key);
+    await controller.release(63);
+    await controller.press(64);
+
+    assert.dom("main").includesText("0 of 1 without a mistake");
+  });
+
+  test("a chord with too few keys gets its name too", async function (assert) {
+    await visit("/fundamentals/chords");
+    await click(control("button", "Dominant 7"));
+    await click(control("button", "Major"));
+    await click(control("button", "Minor"));
+    await fillIn("select", "0");
+
+    for (const key of [60, 64, 67]) await controller.press(key);
+    assert.dom("[data-test-feedback]").hasText("", "there can be more keys to come");
+    await controller.release(60);
+
+    assert.dom("[data-test-feedback]").hasText("No, that's C major, not C dominant 7");
+  });
+
+  test("by ear, a wrong chord does not give the answer away", async function (assert) {
+    await visit("/fundamentals/chords");
+    await click(control("button", "Minor"));
+    await fillIn("select", "0");
+    await click(checkbox("By ear"));
+
+    for (const key of [60, 63, 67]) await controller.press(key);
+
+    assert.dom("[data-test-feedback]").hasText("No, that's C minor");
   });
 
   test("by ear, the name shows only after the answer", async function (assert) {
