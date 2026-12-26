@@ -1,0 +1,151 @@
+import {
+  click,
+  currentURL,
+  fillIn,
+  findAll,
+  triggerEvent,
+  triggerKeyEvent,
+  visit,
+  waitFor,
+  waitUntil,
+} from "@ember/test-helpers";
+import { module, test } from "qunit";
+import { setupApplicationTest } from "ember-qunit";
+
+import { midiBytes, noteEvents, setupController } from "#test-helpers/midi.ts";
+
+const NEXT = "[data-test-next]";
+
+function button(text: string, scope = "") {
+  const match = findAll(`${scope} button`.trim()).find(
+    (element) =>
+      element.getAttribute("aria-label") === text ||
+      element.textContent.replace(/\s+/g, " ").trim() === text,
+  );
+
+  if (!match) throw new Error(`No button: ${text}`);
+
+  return match;
+}
+
+module("Application | practice", function (hooks) {
+  setupApplicationTest(hooks);
+
+  const controller = setupController(hooks);
+
+  test("playback of the default song waits for the controller", async function (assert) {
+    await visit("/");
+    await click(".songs a, a[href*='carol-of-the-bells']");
+
+    assert.strictEqual(currentURL(), "/songs/carol-of-the-bells");
+
+    await click(button("Play"));
+    await waitFor(`${NEXT} strong`);
+    assert.dom(`${NEXT} strong`).hasText("A♯4");
+    assert.dom("[data-midi='70']").hasAttribute("data-state", "waiting");
+
+    await controller.press(60);
+    assert.dom("[data-midi='60']").hasAttribute("data-state", "wrong");
+    assert.dom(`${NEXT} strong`).hasText("A♯4", "the wrong key changes nothing");
+    await controller.release(60);
+
+    await controller.press(70);
+    assert.dom("[data-midi='70']").hasAttribute("data-state", "hit");
+    await controller.release(70);
+
+    await waitUntil(() => document.querySelector(`${NEXT} strong`)?.textContent === "A4");
+    assert.dom(`${NEXT} strong`).hasText("A4", "playback went on to the next note");
+
+    await click(button("Stop"));
+    assert.dom(NEXT).hasNoText();
+  });
+
+  test("the keys on the screen work like the controller", async function (assert) {
+    await visit("/songs/carol-of-the-bells");
+    await click(button("Play"));
+    await waitFor(`${NEXT} strong`);
+
+    await triggerEvent("[data-midi='70']", "pointerdown", { buttons: 1 });
+    assert.dom("[data-midi='70']").hasAttribute("data-state", "hit");
+
+    await triggerEvent("[data-midi='70']", "pointerup");
+    assert.dom("[data-midi='70']").doesNotHaveAttribute("data-state", "hit");
+  });
+
+  test("the first and last key of the controller decide what fits", async function (assert) {
+    await visit("/songs/carol-of-the-bells");
+    assert.dom(".nvp__status-bar[data-variant='error']").doesNotExist("88 keys fit the song");
+
+    await click(button("MIDI"));
+    await click(button("Set by pressing the first and last key"));
+    await controller.press(48);
+    await controller.press(50);
+    assert.dom("dialog[open]").includesText("less than an octave");
+
+    await controller.press(72);
+    assert.dom("dialog[open]").includesText("C3 – C5");
+    await click(button("Close", "dialog[open]"));
+
+    assert.dom(".nvp__status-bar[data-variant='error']").includesText("40 of the 275 notes");
+
+    await click(button("Song"));
+    assert.dom("[data-track='Soprano']").includesText("40 of 275 notes out of reach");
+    assert.dom("[data-track='Alto']").includesText("Fits");
+
+    await click(button("Theme alone"));
+    await click(button("Close", "dialog[open]"));
+    assert.dom(".nvp__status-bar[data-variant='error']").doesNotExist("this part fits");
+  });
+
+  test("playback does not wait for keys that the controller does not have", async function (assert) {
+    await visit("/songs/carol-of-the-bells");
+    await click(button("MIDI"));
+    await click(button("25 keys"));
+    await click(button("Close", "dialog[open]"));
+
+    await click(button("Song"));
+    await click(button("Theme goes up"));
+    await click(button("Close", "dialog[open]"));
+
+    // D5 C5 D5 B♭4: both D5 are above the last key, so the app plays them
+    await click(button("Play"));
+    await waitFor(`${NEXT} strong`);
+    assert.dom(`${NEXT} strong`).hasText("C5");
+  });
+
+  test("a MIDI file can be uploaded and removed", async function (assert) {
+    await visit("/");
+
+    const good = new File([midiBytes([noteEvents(60)])], "My tune.mid", { type: "audio/midi" });
+    const bad = new File(["not a song"], "broken.mid", { type: "audio/midi" });
+
+    await triggerEvent("input[type='file']", "change", { files: [good, bad] });
+    await waitFor(".nvp__status-bar[data-variant='error']");
+
+    assert.dom("main").includesText("My tune");
+    assert.dom(".nvp__status-bar").includesText("broken.mid: This is not a MIDI file");
+
+    await click(button("Remove My tune"));
+    assert.dom("main").doesNotIncludeText("My tune");
+  });
+
+  test("Space plays and pauses, also after a click on a button", async function (assert) {
+    await visit("/songs/carol-of-the-bells");
+    await click(button("Slower"));
+
+    await triggerKeyEvent(button("Slower"), "keydown", " ");
+    assert.dom(button("Play")).hasAttribute("aria-pressed", "true");
+
+    await triggerKeyEvent(button("Slower"), "keydown", " ");
+    assert.dom(button("Play")).hasAttribute("aria-pressed", "false");
+  });
+
+  test("the speed and the position can be changed", async function (assert) {
+    await visit("/songs/carol-of-the-bells");
+    await click(button("Slower"));
+    assert.dom("output").hasText("90%");
+
+    await fillIn("input[aria-label='Position']", "30");
+    assert.dom("input[aria-label='Position']").hasValue(/^30/);
+  });
+});

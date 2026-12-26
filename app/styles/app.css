@@ -1,0 +1,9 @@
+html,
+body {
+  height: 100%;
+}
+
+body {
+  /* the app is made for a big screen, so it scrolls below this instead of falling apart */
+  min-width: 64rem;
+}
