@@ -7,6 +7,7 @@
   "license": "MIT",
   "author": "",
   "type": "module",
+  "packageManager": "pnpm@12.31.0",
   "imports": {
     "#app/*": "./app/*",
     "#config": "./app/config.ts",
