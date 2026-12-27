@@ -73,7 +73,7 @@ export class BeatGrid extends Component<Signature> {
 
   /** With many rows, they are lower, so that the pads stay on the screen */
   get sizes() {
-    const height = this.drums.length > 6 ? 1.75 : 2.5;
+    const height = this.drums.length > 6 ? 1.75 : this.drums.length > 4 ? 2 : 2.5;
 
     return trustHTML(`--steps: ${this.page.length}; --row-height: ${height}rem`);
   }
@@ -92,7 +92,8 @@ export class BeatGrid extends Component<Signature> {
     return trustHTML(`left: ${(left * 100).toFixed(3)}%`);
   }
 
-  describe = (result: keyof typeof RESULTS | undefined) => (result ? RESULTS[result] : "hit");
+  describe = (result: keyof typeof RESULTS | undefined, text = "hit") =>
+    result ? `${text}, ${RESULTS[result]}` : text;
 
   <template>
     <div class="grid" style={{this.sizes}}>
@@ -124,10 +125,11 @@ export class BeatGrid extends Component<Signature> {
                     <span
                       class="hit"
                       role="img"
-                      aria-label={{this.describe result}}
+                      aria-label={{this.describe result cell.hit.text}}
                       data-test-hit={{cell.hit.drum}}
                       data-result={{result}}
-                    ></span>
+                      data-spoken={{if cell.hit.text "true"}}
+                    >{{cell.hit.text}}</span>
                   {{/let}}
                 {{/if}}
               </span>
@@ -210,6 +212,23 @@ export class BeatGrid extends Component<Signature> {
         border-radius: 50%;
         background: var(--color);
         box-shadow: 0 0 0.75rem color-mix(in oklab, var(--color) 60%, transparent);
+      }
+
+      /* a wide note, so that its syllable fits */
+      .hit[data-spoken] {
+        display: grid;
+        place-items: center;
+        width: min(3rem, 96%);
+        height: 1.35rem;
+        aspect-ratio: auto;
+        border-radius: 0.3rem;
+        color: var(--app-background);
+        font-size: 0.75rem;
+        font-weight: 700;
+      }
+
+      .hit[data-spoken][data-result="missed"] {
+        color: inherit;
       }
 
       .hit[data-result="on-time"] {

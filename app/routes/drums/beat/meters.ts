@@ -10,9 +10,12 @@ export const METERS = {
   "3/4": { unit: 4, groups: [1, 1, 1] },
   "4/4": { unit: 4, groups: [1, 1, 1, 1] },
   "5/4": { unit: 4, groups: [1, 1, 1, 1, 1] },
+  "5/8": { unit: 8, groups: [2, 3] },
   "6/8": { unit: 8, groups: [3, 3] },
   "7/8": { unit: 8, groups: [2, 2, 3] },
   "9/8": { unit: 8, groups: [2, 2, 2, 3] },
+  "10/8": { unit: 8, groups: [3, 2, 2, 3] },
+  "11/8": { unit: 8, groups: [2, 2, 3, 2, 2] },
   "12/8": { unit: 8, groups: [3, 3, 3, 3] },
 } satisfies Record<string, Meter>;
 
@@ -62,13 +65,18 @@ export function groupStarts(meter: Meter, stepsPerQuarter: number) {
   });
 }
 
-/** Puts bars after each other */
-export function layoutBars(signatures: readonly Signature[], stepsPerQuarter: number) {
+/** Puts bars after each other. `groups` is for a beat that does not count its time signature in the usual way. */
+export function layoutBars(
+  signatures: readonly Signature[],
+  stepsPerQuarter: number,
+  groups?: readonly number[],
+) {
   const bars: Bar[] = [];
   const marks: Mark[] = [];
 
   for (const signature of signatures) {
-    const meter = METERS[signature];
+    const usual: Meter = METERS[signature];
+    const meter = groups ? { ...usual, groups } : usual;
     const length = stepsPerBar(meter, stepsPerQuarter);
     const unit = stepsPerUnit(meter, stepsPerQuarter);
     const starts = groupStarts(meter, stepsPerQuarter);

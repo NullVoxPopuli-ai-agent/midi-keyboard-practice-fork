@@ -15,6 +15,8 @@ const TOGETHER_SECONDS = 0.12;
 export interface Hit<Pad = Drum> {
   step: number;
   drum: Pad;
+  /** What to say for this hit, such as a syllable of konnakol */
+  text?: string;
 }
 
 export type HitResult = "on-time" | "early" | "late" | "missed";
