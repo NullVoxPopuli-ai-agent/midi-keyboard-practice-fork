@@ -12,6 +12,7 @@ import { Icon } from "#components/icon.gts";
 import { DRUMS } from "#utils/drums.ts";
 
 import { DrumPads } from "./drum-pads.gts";
+import { LaneOrder } from "./lane-order.gts";
 
 import type Owner from "@ember/owner";
 import type MidiService from "#services/midi.ts";
@@ -107,9 +108,19 @@ class PadsSetup extends Component {
           <Button @onClick={{this.reset}}>Use notes 36 to 43</Button>
         {{/if}}
       </div>
+
+      <section aria-labelledby="lanes-heading">
+        <h3 id="lanes-heading">Order of the lanes</h3>
+        <LaneOrder />
+      </section>
     </div>
 
     <style scoped>
+      h3 {
+        margin: 0 0 0.75rem;
+        font-size: 1rem;
+      }
+
       .setup {
         display: grid;
         gap: 1.25rem;

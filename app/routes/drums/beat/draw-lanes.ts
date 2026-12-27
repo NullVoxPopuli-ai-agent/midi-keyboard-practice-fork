@@ -45,9 +45,11 @@ export function drawLanes(
   context: CanvasRenderingContext2D,
   { width, height }: Size,
   session: BeatSession,
+  /** The pad of each lane, from left to right */
+  pads: readonly number[],
 ) {
   const { position, beat } = session;
-  const laneWidth = (width - GUTTER) / DRUMS.length;
+  const laneWidth = (width - GUTTER) / pads.length;
   const leftOf = (lane: number) => GUTTER + lane * laneWidth;
   const stepHeight = (height - TARGET_Y) / (VISIBLE_QUARTERS * beat.stepsPerQuarter);
   const noteHeight = Math.min(LARGEST_NOTE_HEIGHT, stepHeight - NOTE_GAP);
@@ -69,9 +71,10 @@ export function drawLanes(
   context.fillStyle = COLORS.background;
   context.fillRect(0, 0, width, height);
 
-  DRUMS.forEach((_, lane) => {
+  pads.forEach((_, lane) => {
     context.fillStyle = COLORS.lane;
-    if (lane % 2 === 0) context.fillRect(leftOf(lane), 0, laneWidth, height);
+    // in pairs, because the pads of a column are next to each other
+    if (lane % 4 < 2) context.fillRect(leftOf(lane), 0, laneWidth, height);
     context.fillStyle = COLORS.laneLine;
     context.fillRect(Math.round(leftOf(lane)), 0, 1, height);
   });
@@ -93,8 +96,8 @@ export function drawLanes(
     }
   }
 
-  DRUMS.forEach((_, lane) => {
-    const state = session.padState(lane);
+  pads.forEach((pad, lane) => {
+    const state = session.padState(pad);
 
     context.lineWidth = 2;
     context.strokeStyle = state ? STATE_COLORS[state] : COLORS.text;
@@ -114,8 +117,9 @@ export function drawLanes(
   });
 
   for (const { drum, time, look } of session.notesBetween(from, to)) {
-    const lane = DRUMS.findIndex(({ id }) => id === drum);
-    const color = look === "missed" ? COLORS.missed : DRUMS[lane]?.color;
+    const pad = DRUMS.findIndex(({ id }) => id === drum);
+    const lane = pads.indexOf(pad);
+    const color = look === "missed" ? COLORS.missed : DRUMS[pad]?.color;
 
     if (!color) continue;
 
@@ -136,8 +140,12 @@ export function drawLanes(
   // last, so that missed notes do not cover the names
   context.font = "600 14px ui-sans-serif, sans-serif";
 
-  DRUMS.forEach(({ name, color }, lane) => {
-    context.fillStyle = color;
-    context.fillText(name, leftOf(lane + 0.5), 24);
+  pads.forEach((pad, lane) => {
+    const drum = DRUMS[pad];
+
+    if (!drum) return;
+
+    context.fillStyle = drum.color;
+    context.fillText(`${pad + 1}  ${drum.name}`, leftOf(lane + 0.5), 24);
   });
 }

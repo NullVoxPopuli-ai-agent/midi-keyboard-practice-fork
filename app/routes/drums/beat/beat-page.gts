@@ -89,7 +89,8 @@ export class BeatPage extends Component<Signature> {
     writeSetting("drums-view", view);
   };
 
-  draw = (context: CanvasRenderingContext2D, size: Size) => drawLanes(context, size, this.session);
+  draw = (context: CanvasRenderingContext2D, size: Size) =>
+    drawLanes(context, size, this.session, this.pads.lanes);
 
   press = (pad: number) => {
     const note = this.pads.notes[pad];

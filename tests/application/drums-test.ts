@@ -128,6 +128,30 @@ module("Application | drums", function (hooks) {
     assert.dom("[aria-label='Beats in this group']").doesNotIncludeText("Four on the floor");
   });
 
+  test("the order of the lanes can be changed", async function (assert) {
+    const order = () =>
+      findAll("[data-test-lane]")
+        .map((lane) => lane.getAttribute("data-test-lane"))
+        .join(" ");
+
+    await visit("/drums/rock");
+    await click(control("button", "Pads"));
+    assert.strictEqual(order(), "5 1 6 2 7 3 8 4");
+    assert.dom("[aria-label='Move Low tom to the left']").isDisabled();
+
+    await click("[aria-label='Move Low tom to the right']");
+    assert.strictEqual(order(), "1 5 6 2 7 3 8 4");
+    assert.dom("[aria-label='Move Low tom to the right']").isFocused();
+
+    // a new page reads what was saved
+    await visit("/drums/waltz");
+    await click(control("button", "Pads"));
+    assert.strictEqual(order(), "1 5 6 2 7 3 8 4");
+
+    await click(control("button", "1 to 8"));
+    assert.strictEqual(order(), "1 2 3 4 5 6 7 8");
+  });
+
   test("other pads can be set by hitting them", async function (assert) {
     await visit("/drums/kick-and-snare");
     await hit(50);
