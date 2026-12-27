@@ -1,4 +1,13 @@
-import { click, currentURL, fillIn, findAll, visit, waitUntil } from "@ember/test-helpers";
+import {
+  click,
+  currentURL,
+  fillIn,
+  find,
+  findAll,
+  focus,
+  visit,
+  waitUntil,
+} from "@ember/test-helpers";
 import { module, test } from "qunit";
 import { setupApplicationTest } from "ember-qunit";
 
@@ -159,5 +168,21 @@ module("Application | fundamentals", function (hooks) {
     }
 
     assert.dom(TITLE).hasText(/ major\s*$/);
+  });
+
+  test("a white key never covers the black keys", async function (assert) {
+    const layerOf = (midi: number) => {
+      const key = find(`[data-midi='${midi}']`);
+
+      return key ? Number(getComputedStyle(key).zIndex) : NaN;
+    };
+
+    await visit("/fundamentals/notes");
+    await click("[data-midi='62']");
+    assert.dom("[data-midi='62']").isNotFocused("a click leaves no ring");
+
+    await focus("[data-midi='62']");
+    assert.dom("[data-midi='62']").isFocused();
+    assert.true(layerOf(62) < layerOf(61), "also with the focus");
   });
 });

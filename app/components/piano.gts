@@ -24,6 +24,9 @@ export interface Signature {
 const place = ({ left, width }: Key) =>
   trustHTML(`left: ${(left * 100).toFixed(4)}%; width: ${(width * 100).toFixed(4)}%`);
 
+/** A click does not focus the key, so it leaves no ring, and the focus stays where it was */
+const keepFocus = (event: MouseEvent) => event.preventDefault();
+
 const isC = (midi: number) => pitchClass(midi) === 0;
 
 /** A piano keyboard, which shows what is played and takes clicks */
@@ -76,6 +79,7 @@ export class Piano extends Component<Signature> {
           data-midi={{key.midi}}
           data-state={{this.stateOf key.midi}}
           data-out-of-reach={{this.isOutOfReach key.midi}}
+          {{on "mousedown" keepFocus}}
           {{on "pointerdown" (fn this.press key.midi)}}
           {{on "pointerenter" (fn this.press key.midi)}}
           {{on "pointerup" (fn this.release key.midi)}}
@@ -137,6 +141,9 @@ export class Piano extends Component<Signature> {
       }
 
       .white {
+        /* nvp.ui raises what has the focus, and that would cover the black keys */
+        --z-focused: 0;
+
         height: 100%;
         border: 1px solid var(--app-background);
         border-top: 0;
@@ -146,6 +153,8 @@ export class Piano extends Component<Signature> {
       }
 
       .black {
+        --z-focused: 1;
+
         z-index: 1;
         height: 64%;
         border: 1px solid #02040a;
