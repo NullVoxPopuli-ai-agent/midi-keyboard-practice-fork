@@ -58,6 +58,32 @@ module("Unit | practice engine", function () {
     assert.strictEqual(engine.position, 2);
   });
 
+  test("the keys of a chord have to be down together", function (assert) {
+    const engine = setup([note(60, 1), note(64, 1), note(67, 1)]);
+
+    engine.advance(1);
+
+    for (const key of [60, 64, 67]) {
+      assert.strictEqual(engine.press(key), "hit");
+      assert.true(engine.release(key), "it does not count anymore");
+    }
+
+    engine.advance(1);
+    assert.strictEqual(engine.position, 1, "one key at a time is no chord");
+    assert.deepEqual(engine.waitingFor, [60, 64, 67]);
+
+    engine.press(60);
+    engine.press(64);
+    engine.release(60);
+    engine.press(67);
+    assert.deepEqual(engine.waitingFor, [60], "the keys that are still down count");
+
+    engine.press(60);
+    assert.false(engine.release(60), "after the whole chord, letting go changes nothing");
+    engine.advance(1);
+    assert.strictEqual(engine.position, 2);
+  });
+
   test("a repeated note needs a new press each time", function (assert) {
     const engine = setup([note(60, 1), note(60, 2)]);
 
