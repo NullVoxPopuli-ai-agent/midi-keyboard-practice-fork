@@ -13,7 +13,6 @@ import RepeatSvg from "@material-symbols/svg-600/outlined/repeat.svg";
 import StopSvg from "@material-symbols/svg-600/outlined/stop-fill.svg";
 import VolumeOffSvg from "@material-symbols/svg-600/outlined/volume_off.svg";
 import VolumeUpSvg from "@material-symbols/svg-600/outlined/volume_up.svg";
-import { modifier } from "ember-modifier";
 import { Button } from "nvp.ui/button";
 import { ButtonGroup } from "nvp.ui/button-group";
 import { RangeSlider } from "nvp.ui/range-slider";
@@ -25,6 +24,7 @@ import { KeyboardDialog } from "#components/keyboard-dialog.gts";
 import { Piano } from "#components/piano.gts";
 import { RangeInput } from "#components/range-input.gts";
 import { noteName } from "#utils/notes.ts";
+import { onSpace } from "#utils/on-space.ts";
 import { describeRange } from "#utils/range.ts";
 import { toTime } from "#utils/song.ts";
 import { formatTime } from "#utils/time.ts";
@@ -54,40 +54,6 @@ function toggleFullscreen() {
   if (document.fullscreenElement) void document.exitFullscreen();
   else void document.documentElement.requestFullscreen();
 }
-
-/**
- * Space plays and pauses, like in other players.
- *
- * A user who moves with Tab uses Space to press buttons, so then it does not.
- * `:focus-visible` can not tell, because any key press turns it on.
- */
-const onSpace = modifier((_: Element, [callback]: [() => void]) => {
-  let isTabbing = false;
-
-  const handlePointer = () => (isTabbing = false);
-
-  const handleKey = (event: KeyboardEvent) => {
-    if (event.key === "Tab") isTabbing = true;
-    if (event.key !== " " || event.repeat) return;
-
-    const usesSpace = isTabbing ? "input, dialog, button" : "input, dialog";
-    // Space does nothing in a slider
-    const isSlider = event.target instanceof HTMLInputElement && event.target.type === "range";
-
-    if (!isSlider && event.target instanceof Element && event.target.closest(usesSpace)) return;
-
-    event.preventDefault();
-    callback();
-  };
-
-  window.addEventListener("pointerdown", handlePointer);
-  window.addEventListener("keydown", handleKey);
-
-  return () => {
-    window.removeEventListener("pointerdown", handlePointer);
-    window.removeEventListener("keydown", handleKey);
-  };
-});
 
 export class Player extends Component<Signature> {
   @service declare audio: AudioService;

@@ -1,3 +1,5 @@
+import { type DrumSound, startDrum } from "./drum-sounds.ts";
+
 /** The strength of each harmonic of the tone. The first one is the note itself. */
 const HARMONICS = [0, 1, 0.45, 0.22, 0.12, 0.07, 0.04, 0.02];
 
@@ -72,7 +74,7 @@ export class Synth {
     oscillator.start(start);
     oscillator.stop(start + ring * 4);
 
-    return this.#track(oscillator, envelope, start);
+    return this.#track([oscillator], envelope, start);
   }
 
   /** Drums have no pitch here: low numbers are drums, high numbers are cymbals */
@@ -92,14 +94,24 @@ export class Synth {
     source.connect(filter).connect(envelope).connect(this.#output);
     source.start(start);
 
-    return this.#track(source, envelope, start);
+    return this.#track([source], envelope, start);
+  }
+
+  /** The drums of the pads, and the metronome */
+  playDrum(sound: DrumSound, velocity: number, delay = 0): Voice {
+    const start = this.#context.currentTime + delay;
+    const { sources, output } = startDrum(this.#context, this.#noise, sound, velocity, start);
+
+    output.connect(this.#output);
+
+    return this.#track(sources, output, start);
   }
 
   stopAll() {
     for (const voice of this.#voices) voice.stop();
   }
 
-  #track(source: AudioScheduledSourceNode, envelope: GainNode, start: number): Voice {
+  #track(sources: readonly AudioScheduledSourceNode[], envelope: GainNode, start: number): Voice {
     const context = this.#context;
 
     const voice: Voice = {
@@ -108,22 +120,29 @@ export class Synth {
 
         if (end < start) {
           // the note is still to come, so it never makes a sound
-          source.stop(start);
+          for (const source of sources) source.stop(start);
 
           return;
         }
 
         envelope.gain.cancelAndHoldAtTime?.(end);
         envelope.gain.setTargetAtTime(0, end, RELEASE_SECONDS / 3);
-        source.stop(end + RELEASE_SECONDS * 2);
+        for (const source of sources) source.stop(end + RELEASE_SECONDS * 2);
       },
     };
 
     this.#voices.add(voice);
-    source.addEventListener("ended", () => {
-      this.#voices.delete(voice);
-      envelope.disconnect();
-    });
+
+    let playing = sources.length;
+
+    for (const source of sources) {
+      source.addEventListener("ended", () => {
+        if (--playing > 0) return;
+
+        this.#voices.delete(voice);
+        envelope.disconnect();
+      });
+    }
 
     return voice;
   }

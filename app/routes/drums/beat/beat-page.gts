@@ -1,0 +1,286 @@
+import Component from "@glimmer/component";
+import { LinkTo } from "@ember/routing";
+import { service } from "@ember/service";
+
+import AddSvg from "@material-symbols/svg-600/outlined/add.svg";
+import PlaySvg from "@material-symbols/svg-600/outlined/play_arrow-fill.svg";
+import RemoveSvg from "@material-symbols/svg-600/outlined/remove.svg";
+import StopSvg from "@material-symbols/svg-600/outlined/stop-fill.svg";
+import { Button } from "nvp.ui/button";
+import { ButtonGroup } from "nvp.ui/button-group";
+import { StatusBar } from "nvp.ui/status-bar";
+import { ToggleButton } from "nvp.ui/toggle-button";
+
+import { Icon } from "#components/icon.gts";
+import { PageHeader } from "#components/page-header.gts";
+import { noteName } from "#utils/notes.ts";
+import { onSpace } from "#utils/on-space.ts";
+
+import { BeatGrid } from "./beat-grid.gts";
+import { type Beat, BEATS } from "./beats.ts";
+import { DrumPads } from "./drum-pads.gts";
+import { PadsDialog } from "./pads-dialog.gts";
+import { BeatSession, type Mode } from "./session.ts";
+
+import type Owner from "@ember/owner";
+import type AudioService from "#services/audio.ts";
+import type MidiService from "#services/midi.ts";
+import type PadsService from "#services/pads.ts";
+
+const MODES: readonly { id: Mode; name: string }[] = [
+  { id: "wait", name: "Wait for me" },
+  { id: "time", name: "Keep time" },
+  { id: "listen", name: "Listen" },
+];
+
+export interface Signature {
+  Args: { beat: Beat };
+}
+
+export class BeatPage extends Component<Signature> {
+  @service declare audio: AudioService;
+  @service declare midi: MidiService;
+  @service declare pads: PadsService;
+
+  session: BeatSession;
+
+  constructor(owner: Owner, args: Signature["Args"]) {
+    super(owner, args);
+    this.session = new BeatSession(this, args.beat, {
+      audio: this.audio,
+      midi: this.midi,
+      pads: this.pads,
+    });
+  }
+
+  press = (pad: number) => {
+    const note = this.pads.notes[pad];
+
+    if (note !== undefined) this.midi.press(note);
+  };
+
+  release = (pad: number) => {
+    const note = this.pads.notes[pad];
+
+    if (note !== undefined) this.midi.release(note);
+  };
+
+  <template>
+    <div class="page" {{onSpace this.session.togglePlaying}}>
+      <PageHeader
+        @onKeyboardOpen={{this.session.stop}}
+        @onKeyboardClose={{this.session.forgetUnknownNote}}
+      />
+
+      <nav class="beats" aria-label="Beats">
+        {{#each this.beats key="id" as |beat|}}
+          <LinkTo @route="drums.beat" @model={{beat.id}} class="nvp__button beat">
+            {{beat.name}}
+          </LinkTo>
+        {{/each}}
+      </nav>
+
+      <div class="controls">
+        <Button @variant="primary" @onClick={{this.session.togglePlaying}}>
+          <:start><Icon @svg={{if this.session.isPlaying StopSvg PlaySvg}} /></:start>
+          <:text>{{if this.session.isPlaying "Stop" "Start"}}</:text>
+        </Button>
+
+        <ButtonGroup aria-label="How to practice">
+          {{#each this.modes key="id" as |mode|}}
+            <ToggleButton
+              @pressed={{eq this.session.mode mode.id}}
+              @onClick={{fn this.session.setMode mode.id}}
+            >{{mode.name}}</ToggleButton>
+          {{/each}}
+        </ButtonGroup>
+
+        <div class="tempo">
+          <span id="tempo-label">Tempo</span>
+          <ButtonGroup aria-labelledby="tempo-label">
+            <Button aria-label="Slower" @onClick={{fn this.session.changeTempo -1}}>
+              <Icon @svg={{RemoveSvg}} />
+            </Button>
+            <output data-test-tempo>{{this.session.tempo}}</output>
+            <Button aria-label="Faster" @onClick={{fn this.session.changeTempo 1}}>
+              <Icon @svg={{AddSvg}} />
+            </Button>
+          </ButtonGroup>
+        </div>
+
+        {{#if (not (eq this.session.mode "wait"))}}
+          <label>
+            <input
+              type="checkbox"
+              checked={{this.session.hasClick}}
+              {{on "change" this.session.toggleClick}}
+            />
+            Metronome
+          </label>
+        {{/if}}
+
+        <div class="setup">
+          <PadsDialog @onOpen={{this.session.stop}} @onClose={{this.session.forgetUnknownNote}} />
+        </div>
+      </div>
+
+      {{#if this.session.unknownNote}}
+        <StatusBar class="unknown">
+          You played note
+          {{this.session.unknownNote}}
+          ({{noteName this.session.unknownNote}}), which is not one of your pads. If you hit a pad,
+          switch to the first pad bank, or set your pads in Pads.
+        </StatusBar>
+      {{/if}}
+
+      <main class="practice">
+        <h1 class="title">{{@beat.name}}</h1>
+        <p class="tip">{{@beat.tip}}</p>
+
+        <BeatGrid @session={{this.session}} />
+
+        {{! Always there, so that the page does not move }}
+        <p class="feedback" data-test-feedback>
+          {{#if this.session.count}}
+            {{this.session.count}}
+          {{else}}
+            {{this.session.feedback}}
+          {{/if}}
+        </p>
+
+        <p class="score" data-test-score>
+          {{#if (eq this.session.mode "wait")}}
+            {{this.session.onTime}}
+            right,
+            {{this.session.score.wrong}}
+            wrong
+          {{else if (eq this.session.mode "time")}}
+            {{this.session.onTime}}
+            on time,
+            {{this.session.score.early}}
+            early,
+            {{this.session.score.late}}
+            late,
+            {{this.session.score.missed}}
+            missed,
+            {{this.session.score.wrong}}
+            wrong
+          {{/if}}
+        </p>
+      </main>
+
+      <div class="pads">
+        <DrumPads
+          @padState={{this.session.padState}}
+          @onPress={{this.press}}
+          @onRelease={{this.release}}
+        />
+      </div>
+    </div>
+
+    <style scoped>
+      .page {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        min-height: 100dvh;
+      }
+
+      .beats,
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        padding-inline: 2rem;
+      }
+
+      .beats {
+        gap: 0.5rem;
+      }
+
+      .beat {
+        text-decoration: none;
+      }
+
+      .beat:global(.active) {
+        border-color: var(--app-accent);
+        color: var(--app-accent);
+      }
+
+      .controls {
+        gap: 1.5rem;
+      }
+
+      .tempo {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .tempo output {
+        min-width: 3rem;
+        align-self: center;
+        text-align: center;
+      }
+
+      .setup {
+        margin-left: auto;
+      }
+
+      .unknown {
+        margin-inline: 2rem;
+      }
+
+      .practice {
+        flex: 1;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 0.75rem;
+        width: 100%;
+        max-width: 76rem;
+        margin-inline: auto;
+        padding-inline: 2rem;
+      }
+
+      .title,
+      .tip,
+      .feedback,
+      .score {
+        margin: 0;
+      }
+
+      .title {
+        font-size: 2rem;
+        color: var(--app-accent);
+        text-shadow: 0 0 1.5rem color-mix(in oklab, var(--app-accent) 60%, transparent);
+      }
+
+      .tip,
+      .score {
+        opacity: 0.75;
+      }
+
+      .feedback {
+        min-height: 2rem;
+        font-size: 1.35rem;
+        font-weight: 600;
+      }
+
+      .score {
+        min-height: 1.5rem;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .pads {
+        width: 100%;
+        max-width: 48rem;
+        margin-inline: auto;
+        padding: 0 2rem 2rem;
+      }
+    </style>
+  </template>
+
+  beats = BEATS;
+  modes = MODES;
+}

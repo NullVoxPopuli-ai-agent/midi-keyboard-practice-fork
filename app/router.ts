@@ -12,4 +12,7 @@ Router.map(function () {
   this.route("fundamentals", function () {
     this.route("drill", { path: "/:drill_id" });
   });
+  this.route("drums", function () {
+    this.route("beat", { path: "/:beat_id" });
+  });
 });
