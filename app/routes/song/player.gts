@@ -34,7 +34,7 @@ import { formatTime } from "#utils/time.ts";
 
 import { FallingNotes } from "./falling-notes.gts";
 import { PartsDialog } from "./parts-dialog.gts";
-import { PracticeSession } from "./session.ts";
+import { type Mode, PracticeSession } from "./session.ts";
 import { SheetMusic } from "./sheet-music.gts";
 
 import type Owner from "@ember/owner";
@@ -46,6 +46,12 @@ import type { Song } from "#utils/song.ts";
 export interface Signature {
   Args: { song: Song };
 }
+
+const MODES: readonly { id: Mode; name: string }[] = [
+  { id: "wait", name: "Wait for me" },
+  { id: "time", name: "Keep time" },
+  { id: "listen", name: "Listen" },
+];
 
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
@@ -132,6 +138,8 @@ export class Player extends Component<Signature> {
           {{#if this.session.waitingFor.length}}
             Press
             <strong>{{noteNames this.session.waitingFor}}</strong>
+          {{else}}
+            {{this.session.feedback}}
           {{/if}}
         </div>
 
@@ -164,20 +172,38 @@ export class Player extends Component<Signature> {
         </div>
 
         <div class="toggles">
-          <label>
-            <input
-              type="checkbox"
-              checked={{this.session.waitsForKeys}}
-              {{on "change" this.session.toggleWaiting}}
-            />
-            Wait for my keys
-          </label>
-          <span class="score" data-test-score>
-            {{this.session.hits}}
-            right,
-            {{this.session.mistakes}}
-            wrong
-          </span>
+          <ButtonGroup aria-label="How to practice">
+            {{#each this.modes key="id" as |mode|}}
+              <ToggleButton
+                @pressed={{eq this.session.mode mode.id}}
+                @onClick={{fn this.session.setPracticeMode mode.id}}
+              >{{mode.name}}</ToggleButton>
+            {{/each}}
+          </ButtonGroup>
+          <div class="details">
+            {{#if (eq this.session.mode "time")}}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={{this.session.hasClick}}
+                  {{on "change" this.session.toggleClick}}
+                />
+                Metronome
+              </label>
+            {{/if}}
+            {{#if (not (eq this.session.mode "listen"))}}
+              <span class="score" data-test-score>
+                {{this.session.hits}}
+                right,
+                {{#if (eq this.session.mode "time")}}
+                  {{this.session.misses}}
+                  missed,
+                {{/if}}
+                {{this.session.mistakes}}
+                wrong
+              </span>
+            {{/if}}
+          </div>
         </div>
 
         <div class="volume">
@@ -248,7 +274,7 @@ export class Player extends Component<Signature> {
         </span>
       </div>
 
-      {{#if this.session.waitsForKeys}}
+      {{#if (not (eq this.session.mode "listen"))}}
         <ScoreBoard class="board" @card={{this.session.card}} @label={{this.runLabel}} />
       {{/if}}
 
@@ -271,6 +297,9 @@ export class Player extends Component<Signature> {
           @keys={{this.visibleKeys}}
           @reach={{this.keyboard.range}}
         />
+        {{#if this.session.count}}
+          <p class="count" data-test-count>{{this.session.count}}</p>
+        {{/if}}
       </div>
 
       <div class="keys">
@@ -359,6 +388,16 @@ export class Player extends Component<Signature> {
       .toggles {
         display: grid;
         gap: 0.25rem;
+        /* room for big numbers, so that the buttons stay in place */
+        min-width: 19rem;
+      }
+
+      .details {
+        display: flex;
+        gap: 1rem;
+        min-height: 1.5rem;
+        font-size: 0.85rem;
+        white-space: nowrap;
       }
 
       .score {
@@ -433,9 +472,22 @@ export class Player extends Component<Signature> {
       }
 
       .notes {
+        position: relative;
         flex: 1;
         min-height: 0;
         border-bottom: 3px solid var(--app-accent-2);
+      }
+
+      .count {
+        position: absolute;
+        inset: 30% 0 auto;
+        margin: 0;
+        font-size: 6rem;
+        font-weight: 700;
+        line-height: 1;
+        text-align: center;
+        text-shadow: 0 0 1.5rem var(--app-background);
+        pointer-events: none;
       }
 
       .keys {
@@ -446,4 +498,6 @@ export class Player extends Component<Signature> {
       }
     </style>
   </template>
+
+  modes = MODES;
 }
