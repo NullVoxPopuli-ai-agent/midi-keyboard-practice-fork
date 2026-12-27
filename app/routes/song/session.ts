@@ -3,7 +3,7 @@ import { associateDestroyableChild, registerDestructor } from "@ember/destroyabl
 import { trackedMap } from "@ember/reactive/collections";
 
 import { createPlan, PracticeEngine } from "#utils/practice-engine.ts";
-import { barAt } from "#utils/song.ts";
+import { barAt, toBars, toTime } from "#utils/song.ts";
 
 import type AudioService from "#services/audio.ts";
 import type KeyboardService from "#services/keyboard.ts";
@@ -103,6 +103,15 @@ export class PracticeSession {
     return barAt(this.song.bars, this.position);
   }
 
+  /** Where playback is, in bars from the start of the song */
+  get barPosition() {
+    return toBars(this.song.bars, this.position);
+  }
+
+  seekBar = (count: number) => {
+    this.seek(toTime(this.song.bars, count));
+  };
+
   modeOf = (track: Track): TrackMode => this.#modes.get(track.id) ?? "off";
 
   setMode = (track: Track, mode: TrackMode) => {
@@ -115,6 +124,22 @@ export class PracticeSession {
     this.firstBar = firstBar;
     this.lastBar = lastBar;
     this.restart();
+  };
+
+  /**
+   * Changes the bars, and repeats them.
+   * Playback goes on, so that the user can move the ends of the loop while they play.
+   */
+  setLoop = (firstBar: number, lastBar: number) => {
+    const wasAtStart = this.position === this.start;
+
+    this.firstBar = firstBar;
+    this.lastBar = lastBar;
+    this.isLooping = true;
+
+    const isInside = this.position >= this.start && this.position < this.end;
+
+    this.seek(isInside && !wasAtStart ? this.position : this.start);
   };
 
   isSelected = (section: Section) =>

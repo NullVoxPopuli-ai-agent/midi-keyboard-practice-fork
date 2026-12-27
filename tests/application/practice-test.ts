@@ -167,6 +167,35 @@ module("Application | practice", function (hooks) {
     assert.dom(button("Play")).hasAttribute("aria-pressed", "false");
   });
 
+  test("the progress bar sets a loop, and shares it with the song settings", async function (assert) {
+    const position = () =>
+      document.querySelector<HTMLInputElement>("input[aria-label='Position']")?.valueAsNumber ?? 0;
+
+    await visit("/songs/carol-of-the-bells");
+    assert.dom(button("Repeat")).hasAttribute("aria-pressed", "false");
+
+    await fillIn("input[aria-label='Loop end']", "8");
+    await fillIn("input[aria-label='Loop start']", "4");
+    assert.dom(button("Repeat")).hasAttribute("aria-pressed", "true");
+    assert.dom("[data-test-time]").includesText("repeats bars 5 to 8");
+    assert.strictEqual(position(), 4, "playback starts at the loop");
+
+    await fillIn("input[aria-label='Position']", "6.5");
+    await fillIn("input[aria-label='Loop end']", "7");
+    assert.true(Math.abs(position() - 6.5) < 0.01, "the position is still in the loop");
+
+    await fillIn("input[aria-label='Loop end']", "6");
+    assert.strictEqual(position(), 4, "the position is not in the loop anymore");
+
+    await click(button("Song"));
+    assert.dom("input[aria-label='First bar']").hasValue("5");
+    assert.dom("input[aria-label='Last bar']").hasValue("6");
+
+    await click(button("Alto joins"));
+    assert.dom("input[aria-label='Loop start']").hasValue("4");
+    assert.dom("input[aria-label='Loop end']").hasValue("8");
+  });
+
   test("the speed and the position can be changed", async function (assert) {
     await visit("/songs/carol-of-the-bells");
     await click(button("Slower"));

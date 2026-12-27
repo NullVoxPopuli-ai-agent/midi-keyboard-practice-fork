@@ -47,7 +47,7 @@ export const RangeInput: TOC<{
       background: linear-gradient(
         to right,
         var(--range-color) var(--fill),
-        var(--app-background) var(--fill)
+        var(--range-rest-color, var(--app-background)) var(--fill)
       );
       cursor: pointer;
     }

@@ -288,6 +288,24 @@ export function barAt(bars: Bar[], time: number) {
   return bars.findLast((bar) => bar.start <= time + 0.001)?.number ?? 1;
 }
 
+/** How many bars are before a time: 2.5 is the middle of the third bar */
+export function toBars(bars: Bar[], time: number) {
+  const bar = bars[barAt(bars, time) - 1];
+
+  if (!bar) return 0;
+
+  const fraction = (time - bar.start) / (bar.end - bar.start);
+
+  return bar.number - 1 + Math.min(Math.max(fraction, 0), 1);
+}
+
+/** The opposite of `toBars` */
+export function toTime(bars: Bar[], count: number) {
+  const bar = bars[Math.min(Math.floor(count), bars.length - 1)];
+
+  return bar ? bar.start + (count - (bar.number - 1)) * (bar.end - bar.start) : 0;
+}
+
 /** In a file with more than one track, the first track is there for the tempo and the title */
 function readTitle(data: MidiData) {
   const first = data.tracks[0];
