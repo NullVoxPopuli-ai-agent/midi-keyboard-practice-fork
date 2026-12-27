@@ -145,6 +145,11 @@ export class PracticeSession {
   isSelected = (section: Section) =>
     section.firstBar === this.firstBar && section.lastBar === this.lastBar;
 
+  /** The tracks with notes that somebody plays, the user or the app */
+  get pitchedTracks() {
+    return this.song.tracks.filter((track) => !track.isPercussion && this.modeOf(track) !== "off");
+  }
+
   /** The notes of a track that start in the selected bars */
   notesOf = (track: Track) => this.#between(track, this.start, this.end);
 

@@ -10,6 +10,8 @@ export const CANVAS_COLORS = {
   octaveLine: "#1b2a4a",
   barLine: "#24365e",
   barNumber: "#7389b5",
+  /** The lines of the sheet music, and the notes that the app plays */
+  ink: "#b9c7e6",
   outOfReach: "#ff3b6b",
 };
 
