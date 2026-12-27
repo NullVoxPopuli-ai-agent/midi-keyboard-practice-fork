@@ -2,15 +2,27 @@ import { cached, tracked } from "@glimmer/tracking";
 import { associateDestroyableChild, registerDestructor } from "@ember/destroyable";
 import { trackedMap } from "@ember/reactive/collections";
 
+import { noteName } from "#utils/notes.ts";
 import { createPlan, PracticeEngine } from "#utils/practice-engine.ts";
 import { judge, ScoreCard } from "#utils/score.ts";
-import { barAt, toBars, toTime } from "#utils/song.ts";
+import {
+  barAt,
+  type Click,
+  clicksOf,
+  type Section,
+  type Song,
+  toBars,
+  toTime,
+  type Track,
+} from "#utils/song.ts";
+
+import { TimeJudge } from "./time-judge.ts";
 
 import type AudioService from "#services/audio.ts";
 import type KeyboardService from "#services/keyboard.ts";
 import type MidiService from "#services/midi.ts";
+import type { HitResult } from "#utils/beat-engine.ts";
 import type { DueEvent, Gate, Plan } from "#utils/practice-engine.ts";
-import type { Section, Song, Track } from "#utils/song.ts";
 import type { Voice } from "#utils/synth.ts";
 
 /**
@@ -19,6 +31,13 @@ import type { Voice } from "#utils/synth.ts";
  * - off: nobody plays the notes
  */
 export type TrackMode = "practice" | "listen" | "off";
+
+/**
+ * - wait: playback waits until the user presses the right keys
+ * - time: playback goes on, and the user has to keep up
+ * - listen: the app plays everything, also the tracks to practice
+ */
+export type Mode = "wait" | "time" | "listen";
 
 /**
  * What a key on the screen shows:
@@ -37,6 +56,15 @@ const SPEED_STEP = 0.1;
 /** After a pause of the page, such as a hidden tab, playback goes on where it was */
 const LONGEST_FRAME_SECONDS = 0.1;
 
+/** When playback does not wait, sounds are planned this far ahead, so that they are on time */
+const LOOKAHEAD_SECONDS = 0.05;
+
+const noteNames = (notes: readonly number[]) =>
+  notes
+    .toSorted((a, b) => a - b)
+    .map(noteName)
+    .join(" + ");
+
 interface Services {
   audio: AudioService;
   keyboard: KeyboardService;
@@ -53,13 +81,19 @@ export class PracticeSession {
   @tracked position = 0;
   @tracked speed = 1;
   @tracked isLooping = false;
-  @tracked waitsForKeys = true;
+  @tracked mode: Mode = "wait";
+  @tracked hasClick = true;
+  /** How many song seconds the app still counts in, before playback goes on from the position */
+  @tracked lead = 0;
 
   @tracked firstBar = 1;
   @tracked lastBar: number;
 
   @tracked hits = 0;
   @tracked mistakes = 0;
+  @tracked misses = 0;
+  /** About the last note, when playback does not wait */
+  @tracked feedback = "";
   @tracked waitingFor: readonly number[] = [];
 
   #modes = trackedMap<number, TrackMode>();
@@ -67,6 +101,10 @@ export class PracticeSession {
   /** The notes that the app plays now, with the track they belong to */
   #sounding = trackedMap<DueEvent["note"], Voice>();
   #currentEngine: PracticeEngine | undefined;
+  /** Only while playback goes on without the user */
+  #timeJudge: TimeJudge | undefined;
+  #clicks: Click[] = [];
+  #nextClick = 0;
   #frame: number | undefined;
   #lastFrameTime = 0;
   /** The score of the last run stays until the next one starts, so that the user can read it */
@@ -116,6 +154,18 @@ export class PracticeSession {
   get #nextWholeBar() {
     // the times are floats, so a bar line can be a hair before the position
     return Math.ceil(this.barPosition - 0.01) + 1;
+  }
+
+  /** Like the position, but it also moves while the app counts in */
+  get playhead() {
+    return this.position - this.lead;
+  }
+
+  /** What the app counts before playback goes on */
+  get count() {
+    return this.lead > 0
+      ? this.#clicks.findLast(({ time }) => time <= this.playhead + 0.001)?.count
+      : undefined;
   }
 
   seekBar = (count: number) => {
@@ -204,13 +254,14 @@ export class PracticeSession {
   /* Playback -------------------------------------------------------------- */
 
   @cached
-  private get plan(): Plan {
+  private get script(): Plan {
     const { keyboard } = this.#services;
-    const practice = this.waitsForKeys
-      ? this.#practiceTracks
-          .flatMap((track) => track.notes)
-          .filter(({ midi }) => keyboard.has(midi))
-      : [];
+    const practice =
+      this.mode !== "listen"
+        ? this.#practiceTracks
+            .flatMap((track) => track.notes)
+            .filter(({ midi }) => keyboard.has(midi))
+        : [];
     const waits = new Set(practice);
 
     return createPlan({
@@ -224,6 +275,12 @@ export class PracticeSession {
         .flatMap((track) => track.notes)
         .filter((note) => !waits.has(note)),
     });
+  }
+
+  /** Only when playback waits, it stops at the gates */
+  @cached
+  private get plan(): Plan {
+    return this.mode === "wait" ? this.script : { ...this.script, gates: [] };
   }
 
   /** A new selection makes a new plan, which goes on from the same position */
@@ -247,6 +304,8 @@ export class PracticeSession {
       this.#isNewRun = false;
     }
 
+    if (this.mode === "time") this.#countIn();
+
     this.isPlaying = true;
     this.#lastFrameTime = performance.now();
     this.#frame = requestAnimationFrame(this.#tick);
@@ -257,8 +316,36 @@ export class PracticeSession {
 
     this.#frame = undefined;
     this.isPlaying = false;
+    this.lead = 0;
+    this.#timeJudge?.stop();
+    this.#timeJudge = undefined;
     this.#silence();
   };
+
+  /** One bar, in the rhythm of the song */
+  #countIn() {
+    const bar = this.song.bars[this.currentBar - 1];
+    const meter = this.song.meters[this.currentBar - 1];
+
+    if (!bar || !meter) return;
+
+    this.lead = bar.end - bar.start;
+    this.#clicks = [
+      ...clicksOf(bar, meter, this.playhead, this.position),
+      ...this.#clicksFrom(this.position),
+    ];
+    this.#nextClick = 0;
+    // the click on the button is what lets the browser start the audio
+    this.#services.audio.wake();
+  }
+
+  #clicksFrom(position: number) {
+    return this.song.bars.slice(this.currentBar - 1, this.lastBar).flatMap((bar) => {
+      const meter = this.song.meters[bar.number - 1];
+
+      return meter ? clicksOf(bar, meter, Math.max(bar.start, position), bar.end) : [];
+    });
+  }
 
   togglePlaying = () => {
     if (this.isPlaying) this.pause();
@@ -279,15 +366,25 @@ export class PracticeSession {
   #clearScore() {
     this.hits = 0;
     this.mistakes = 0;
+    this.misses = 0;
+    this.feedback = "";
     this.card.reset();
   }
 
   seek = (position: number) => {
+    this.lead = 0;
+    this.#timeJudge = undefined;
+    this.#goTo(position);
+  };
+
+  #goTo(position: number) {
     this.#silence();
     this.position = Math.min(Math.max(position, this.start), this.end);
     this.#currentEngine = undefined;
     this.waitingFor = [];
-  };
+    this.#clicks = this.mode === "time" ? this.#clicksFrom(this.position) : [];
+    this.#nextClick = 0;
+  }
 
   changeSpeed = (steps: number) => {
     const speed = Math.round((this.speed + steps * SPEED_STEP) * 10) / 10;
@@ -299,10 +396,19 @@ export class PracticeSession {
     this.isLooping = !this.isLooping;
   };
 
-  toggleWaiting = () => {
+  setPracticeMode = (mode: Mode) => {
+    if (mode === this.mode) return;
+
     this.pause();
-    this.waitsForKeys = !this.waitsForKeys;
+    this.mode = mode;
     this.waitingFor = [];
+    // the scores of the modes do not compare
+    this.#clearScore();
+    this.#isNewRun = true;
+  };
+
+  toggleClick = () => {
+    this.hasClick = !this.hasClick;
   };
 
   #tick = () => {
@@ -310,15 +416,9 @@ export class PracticeSession {
 
     if (this.#engine.isFinished) {
       this.card.moveTo(this.lastBar + 1);
+      this.pause();
 
-      if (!this.isLooping) {
-        this.pause();
-
-        return;
-      }
-
-      this.seek(this.start);
-      this.card.repeatRun(this.firstBar);
+      return;
     }
 
     this.#frame = requestAnimationFrame(this.#tick);
@@ -327,16 +427,106 @@ export class PracticeSession {
   #advance() {
     const now = performance.now();
     const seconds = Math.min((now - this.#lastFrameTime) / 1000, LONGEST_FRAME_SECONDS);
-    const engine = this.#engine;
 
     this.#lastFrameTime = now;
 
-    for (const event of engine.advance(seconds)) this.#playEvent(event);
+    if (this.mode === "time") {
+      this.#timeJudge ??= this.#createTimeJudge();
+      this.#timeJudge.advance(seconds, this.speed);
+    }
 
-    this.position = engine.position;
-    this.card.moveTo(this.currentBar);
+    const counted = Math.min(seconds, this.lead / this.speed);
+
+    if (this.lead > 0) this.lead = Math.max(0, this.lead - counted * this.speed);
+
+    const left = this.#play(seconds - counted);
+
+    if (this.#engine.isFinished && this.isLooping) {
+      this.#goTo(this.start);
+
+      if (this.mode === "wait") {
+        this.card.moveTo(this.lastBar + 1);
+        this.card.repeatRun(this.firstBar);
+      }
+
+      // without the rest of the frame, the song would fall behind the user a bit more each time
+      this.#play(left);
+    }
+
+    if (this.mode === "wait") this.card.moveTo(this.currentBar);
+
+    this.#planClicks();
     this.#updateWaiting();
   }
+
+  /** Returns how many real seconds are left after the end */
+  #play(seconds: number) {
+    const engine = this.#engine;
+    const untilStart = this.lead / this.speed;
+    const lookahead = this.mode === "wait" ? 0 : Math.max(0, LOOKAHEAD_SECONDS - untilStart);
+    const left = Math.max(0, seconds - (engine.plan.end - engine.position) / this.speed);
+
+    if (untilStart === 0 || lookahead > 0) {
+      for (const event of engine.advance(seconds, lookahead)) {
+        this.#playEvent({ ...event, delay: event.delay + untilStart });
+      }
+    }
+
+    this.position = engine.position;
+
+    return left;
+  }
+
+  #planClicks() {
+    const end = this.playhead + LOOKAHEAD_SECONDS * this.speed;
+
+    for (;;) {
+      const click = this.#clicks[this.#nextClick];
+
+      if (!click || click.time >= end) return;
+
+      this.#nextClick++;
+
+      // without the count, the user does not know when to start
+      const isCount = this.lead > 0 && click.time < this.position - 0.001;
+
+      if (this.hasClick || isCount) {
+        const delay = Math.max(0, (click.time - this.playhead) / this.speed);
+
+        this.#services.audio.playDrum(click.count === 1 ? "accent" : "click", 1, delay);
+      }
+    }
+  }
+
+  #createTimeJudge() {
+    return new TimeJudge({
+      card: this.card,
+      gates: this.script.gates,
+      bars: this.song.bars,
+      firstBar: this.firstBar,
+      lastBar: this.lastBar,
+      position: this.playhead,
+      // a mouse can press only one key on the screen, so without a controller each click counts
+      isStrict: this.#services.midi.isConnected,
+      isLooping: () => this.isLooping,
+      onResult: this.#countResult,
+      onSplit: (keys) => {
+        this.feedback = `Together: ${noteNames(keys)}`;
+      },
+    });
+  }
+
+  #countResult = (midi: number, result: HitResult) => {
+    if (result === "missed") this.misses++;
+    else this.hits++;
+
+    this.feedback = {
+      "on-time": "",
+      early: `${noteName(midi)}: a bit early`,
+      late: `${noteName(midi)}: a bit late`,
+      missed: `${noteName(midi)}: missed`,
+    }[result];
+  };
 
   #scoreGate = ({ time }: Gate, offset: number) => {
     this.card.judge(judge(offset), barAt(this.song.bars, time));
@@ -379,18 +569,38 @@ export class PracticeSession {
     // up to now, and not up to the last frame
     if (this.isPlaying) this.#advance();
 
-    const result = this.isPlaying ? this.#engine.press(midi) : "ignored";
+    this.#held.set(midi, this.#compare(midi));
+    if (this.isPlaying) this.#updateWaiting();
+  };
 
-    this.#held.set(midi, result === "ignored" ? "held" : result);
-    if (result === "hit") this.hits++;
+  #compare(midi: number) {
+    if (!this.isPlaying) return "held";
 
-    if (result === "wrong") {
+    if (this.#timeJudge) {
+      const result = this.#timeJudge.press(midi, this.#services.audio.latency);
+
+      if (result === "ignored") return "held";
+      if (result !== "wrong") return "hit";
+
+      this.mistakes++;
+      this.feedback = `No ${noteName(midi)} here`;
+
+      return "wrong";
+    }
+
+    const result = this.#engine.press(midi);
+
+    if (result === "ignored") return "held";
+
+    if (result === "hit") {
+      this.hits++;
+    } else {
       this.mistakes++;
       this.card.judge("wrong", this.currentBar);
     }
 
-    if (this.isPlaying) this.#updateWaiting();
-  };
+    return result;
+  }
 
   #release = (midi: number) => {
     const { audio, midi: controllers } = this.#services;

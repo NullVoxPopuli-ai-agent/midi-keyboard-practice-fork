@@ -312,7 +312,7 @@ function readSections(
 }
 
 /** The number of the bar at a time */
-export function barAt(bars: Bar[], time: number) {
+export function barAt(bars: readonly Bar[], time: number) {
   // the times come from floats, so a time on a bar line can be a hair before it
   return bars.findLast((bar) => bar.start <= time + 0.001)?.number ?? 1;
 }
@@ -326,6 +326,31 @@ export function toBars(bars: Bar[], time: number) {
   const fraction = (time - bar.start) / (bar.end - bar.start);
 
   return bar.number - 1 + Math.min(Math.max(fraction, 0), 1);
+}
+
+/** A click of the metronome */
+export interface Click {
+  time: number;
+  /** 1 is the start of a bar */
+  count: number;
+}
+
+/** The clicks from one time until another, in the rhythm of one bar that repeats in both directions */
+export function clicksOf(bar: Bar, meter: Meter, from: number, until: number): Click[] {
+  // 6/8 has two beats, with three notes each
+  const isCompound = meter.unit >= 8 && meter.beats > 3 && meter.beats % 3 === 0;
+  const count = isCompound ? meter.beats / 3 : meter.beats;
+  const length = (bar.end - bar.start) / count;
+  const clicks: Click[] = [];
+
+  // the times are floats, so a click on a bar line can be a hair before it
+  for (let index = Math.ceil((from - bar.start) / length - 0.001); ; index++) {
+    const time = bar.start + index * length;
+
+    if (time >= until - 0.001) return clicks;
+
+    clicks.push({ time, count: (((index % count) + count) % count) + 1 });
+  }
 }
 
 /** The opposite of `toBars` */

@@ -14,6 +14,7 @@ import { setupApplicationTest } from "ember-qunit";
 
 import { midiBytes, noteEvents, setupController } from "#test-helpers/midi.ts";
 
+const SCORE = "[data-test-score]";
 const NEXT = "[data-test-next]";
 
 function button(text: string, scope = "") {
@@ -81,6 +82,47 @@ module("Application | practice", function (hooks) {
 
     await fillIn("input[aria-label='Loop end']", "8");
     assert.dom("[data-test-run-score]").includesText("Bars 1 – 8");
+  });
+
+  test("with Keep time, only the tracks to practice are scored", async function (assert) {
+    // C4 is for the user. The app plays the other track, which has far more notes.
+    const mine = [...noteEvents(60), ...noteEvents(60)];
+    const others = Array.from({ length: 16 }, () => noteEvents(48, 60)).flat();
+    const file = new File([midiBytes([mine, others])], "Two parts.mid");
+    const missed = () => /[1-9]\d*\s+missed/.test(document.querySelector(SCORE)?.textContent ?? "");
+
+    await visit("/");
+    await triggerEvent("input[type='file']", "change", { files: [file] });
+    await waitUntil(() =>
+      findAll("main a").some((link) => link.textContent.trim() === "Two parts"),
+    );
+    await click(
+      findAll("main a").find((link) => link.textContent.trim() === "Two parts") ?? "none",
+    );
+    await click(button("Keep time"));
+    for (let step = 0; step < 10; step++) await click(button("Faster"));
+
+    await click(button("Play"));
+    assert.dom("[data-test-count]").hasText("1", "it counts in");
+    await controller.press(60);
+    await controller.release(60);
+    assert.dom(SCORE).includesText("0 right, 0 missed, 0 wrong", "nothing counts yet");
+
+    await waitUntil(() => !document.querySelector("[data-test-count]"), { timeout: 3000 });
+    await controller.press(60);
+    await controller.release(60);
+    assert.dom(SCORE).includesText("1 right, 0 missed, 0 wrong");
+    assert.dom("[data-midi='60']").doesNotHaveAttribute("data-state", "waiting");
+
+    await waitUntil(missed, { timeout: 3000 });
+    await waitUntil(() => button("Play").getAttribute("aria-pressed") === "false", {
+      timeout: 3000,
+    });
+    assert.dom(SCORE).includesText("1 right, 1 missed, 0 wrong", "not the notes of the app");
+    assert.dom("[data-test-run-score] [data-grade]").exists();
+
+    await click(button("Listen"));
+    assert.dom("[data-test-run-score]").doesNotExist();
   });
 
   test("a chord waits until all keys are down together", async function (assert) {
