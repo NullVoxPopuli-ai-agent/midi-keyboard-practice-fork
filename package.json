@@ -44,6 +44,7 @@
     "decorator-transforms": "^2.4.0",
     "ember-modifier": "^4.3.0",
     "ember-page-title": "^9.1.0",
+    "ember-primitives": "^0.71.0",
     "ember-source": "~7.4.2",
     "midi-file": "^1.2.4",
     "nvp.ui": "^0.32.0"

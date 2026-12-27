@@ -206,6 +206,9 @@ importers:
       ember-page-title:
         specifier: ^9.1.0
         version: 9.1.0
+      ember-primitives:
+        specifier: ^0.71.0
+        version: 0.71.0(@babel/core@8.1.9)(@ember/test-helpers@5.8.1(@babel/core@8.1.9))(@ember/test-waiters@4.1.2)(@glimmer/component@2.2.1)(@glint/template@1.11.2)(ember-modifier@4.3.0(@babel/core@8.1.9))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.2))
       ember-source:
         specifier: ~7.4.2
         version: 7.4.2(@glimmer/component@2.2.1)(supports-color@8.1.1)

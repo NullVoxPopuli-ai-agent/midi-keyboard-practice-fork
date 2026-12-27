@@ -33,8 +33,10 @@ export default class LibraryService extends Service {
     return this.entries.find((entry) => entry.id === id);
   }
 
+  /** Returns the songs that could be added */
   add = async (files: File[]) => {
     const problems: string[] = [];
+    const added: LibraryEntry[] = [];
 
     this.problems = [];
 
@@ -47,7 +49,10 @@ export default class LibraryService extends Service {
       };
 
       try {
-        this.entries = [...this.entries, toEntry(upload)];
+        const entry = toEntry(upload);
+
+        added.push(entry);
+        this.entries = [...this.entries, entry];
       } catch (error) {
         if (!(error instanceof UnreadableMidiError)) throw error;
 
@@ -63,6 +68,8 @@ export default class LibraryService extends Service {
     }
 
     this.problems = problems;
+
+    return added;
   };
 
   remove = async (id: string) => {
