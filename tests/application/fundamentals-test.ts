@@ -251,4 +251,66 @@ module("Application | fundamentals", function (hooks) {
     assert.dom("[data-midi='62']").isFocused();
     assert.true(layerOf(62) < layerOf(61), "also with the focus");
   });
+
+  test("random exercises come from all drills", async function (assert) {
+    const RANDOM = "Random from all drills";
+    const current = () => find("nav [aria-current]")?.textContent.trim();
+
+    await visit("/fundamentals/scales");
+    assert.dom(checkbox(RANDOM)).isNotChecked();
+    assert.strictEqual(current(), "Scales");
+
+    await click(checkbox(RANDOM));
+    assert.dom("select").doesNotExist("the root is random too");
+
+    const seen = new Set<string | undefined>();
+
+    // the chance to miss a drill is less than one in a million
+    for (let i = 0; i < 100 && seen.size < 6; i++) {
+      seen.add(current());
+      assert.dom("[data-test-task] strong").hasText(`${current()}:`);
+      await click(control("button", "Skip"));
+    }
+
+    assert.strictEqual(seen.size, 6);
+
+    await click(checkbox("By ear"));
+
+    for (let i = 0; i < 20; i++) {
+      assert.false(["Notes", "Progressions"].includes(current() ?? ""), "only what can be heard");
+      await click(control("button", "Skip"));
+    }
+
+    await visit("/");
+    await visit("/fundamentals/scales");
+    assert.dom(checkbox(RANDOM)).isChecked("it is remembered");
+
+    await click(control("nav a", "Scales"));
+    assert.dom(checkbox(RANDOM)).isNotChecked("a drill turns it off");
+    assert.strictEqual(current(), "Scales");
+  });
+
+  test("a random exercise is followed by another one, with the same score", async function (assert) {
+    await visit("/fundamentals/notes");
+    await click(checkbox("Random from all drills"));
+    await click(checkbox("Show the keys"));
+
+    for (let answered = 1; answered <= 2; answered++) {
+      const title = find(TITLE)?.textContent;
+
+      while (
+        !find("main")?.textContent.replaceAll(/\s+/g, " ").includes(`of ${answered} without`)
+      ) {
+        const keys = litKeys();
+
+        for (const key of keys) await controller.press(key);
+        for (const key of keys) await controller.release(key);
+      }
+
+      await waitUntil(() => find(TITLE)?.textContent !== title);
+    }
+
+    assert.dom("main").includesText("2 of 2 without a mistake");
+    assert.dom(checkbox("Show the keys")).isChecked();
+  });
 });

@@ -3,9 +3,10 @@ import { associateDestroyableChild, registerDestructor } from "@ember/destroyabl
 import { trackedMap, trackedSet } from "@ember/reactive/collections";
 
 import { noteName, pitchClass } from "#utils/notes.ts";
+import { readSetting, writeSetting } from "#utils/storage.ts";
 import { nameKeys } from "#utils/theory.ts";
 
-import { type Drill, isPlayable, type Question, questionsFor } from "./drills.ts";
+import { type Drill, DRILLS, isPlayable, type Question, questionsFor } from "./drills.ts";
 
 import type AudioService from "#services/audio.ts";
 import type KeyboardService from "#services/keyboard.ts";
@@ -16,6 +17,9 @@ const NEXT_QUESTION_MS = 700;
 
 /** After this many wrong keys, the right ones light up */
 const MISTAKES_BEFORE_HELP = 3;
+
+const RANDOM_KEY = "random-fundamentals";
+const isBoolean = (value: unknown) => typeof value === "boolean";
 
 const SECONDS_PER_STEP = 0.4;
 const SECONDS_PER_CHORD = 0.9;
@@ -38,6 +42,7 @@ interface WrongChord {
 
 /** How far the user is in one question */
 class Progress {
+  readonly drill: Drill;
   readonly #keyboard: KeyboardService;
 
   @tracked question: Question;
@@ -55,7 +60,8 @@ class Progress {
   #isCounted = false;
   #isRejected = false;
 
-  constructor(question: Question, keyboard: KeyboardService) {
+  constructor(drill: Drill, question: Question, keyboard: KeyboardService) {
+    this.drill = drill;
     this.question = question;
     this.#keyboard = keyboard;
   }
@@ -174,14 +180,20 @@ class Progress {
   }
 }
 
-/** One drill: it asks a question, waits for the right keys, and asks the next one */
+/**
+ * Asks a question, waits for the right keys, and asks the next one.
+ *
+ * The questions are from one drill, or when the user wants random ones, from all drills.
+ */
 export class DrillSession {
-  readonly drill: Drill;
+  /** The drill of this page */
+  readonly #own: Drill;
   readonly #services: Services;
 
   /** The names of the kinds of questions that are on */
   items: Set<string>;
 
+  @tracked isRandom = readSetting(RANDOM_KEY, false, isBoolean);
   @tracked hasExtra = false;
   @tracked rootPitch: number | undefined;
   @tracked showsKeys = false;
@@ -199,7 +211,7 @@ export class DrillSession {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(parent: object, drill: Drill, services: Services) {
-    this.drill = drill;
+    this.#own = drill;
     this.items = trackedSet(drill.start);
     this.#services = services;
 
@@ -215,13 +227,31 @@ export class DrillSession {
 
   @cached
   private get questions() {
-    return questionsFor({
-      drill: this.drill,
-      items: this.items,
-      hasExtra: this.hasExtra,
-      rootPitch: this.rootPitch,
-      keyboard: this.#services.keyboard.range,
-    });
+    const { isRandom, hasExtra } = this;
+    const keyboard = this.#services.keyboard.range;
+
+    if (!isRandom) {
+      const { items, rootPitch } = this;
+      const drill = this.#own;
+
+      return [{ drill, kinds: questionsFor({ drill, items, hasExtra, rootPitch, keyboard }) }];
+    }
+
+    return DRILLS.filter((drill) => drill.isByEar || !this.isByEar)
+      .map((drill) => {
+        const items = new Set(drill.items.map((item) => item.name));
+
+        return {
+          drill,
+          kinds: questionsFor({ drill, items, hasExtra, rootPitch: undefined, keyboard }),
+        };
+      })
+      .filter(({ kinds }) => kinds.length > 0);
+  }
+
+  /** The drill of the question */
+  get drill() {
+    return this.progress?.drill ?? this.#own;
   }
 
   /**
@@ -232,17 +262,19 @@ export class DrillSession {
   get progress() {
     void this.turn;
 
-    const all = this.questions;
-    let question = pick(pick(all));
+    const from = pick(this.questions);
+    let question = pick(pick(from?.kinds));
 
     // two times the same question looks like nothing happened
-    for (let i = 0; i < 10 && question?.title === this.#lastTitle; i++) question = pick(pick(all));
+    for (let i = 0; i < 10 && question?.title === this.#lastTitle; i++) {
+      question = pick(pick(from?.kinds));
+    }
 
-    if (!question) return;
+    if (!from || !question) return;
 
     this.#lastTitle = question.title;
 
-    return new Progress(question, this.#services.keyboard);
+    return new Progress(from.drill, question, this.#services.keyboard);
   }
 
   get question() {
@@ -251,7 +283,7 @@ export class DrillSession {
 
   /** By ear, the title is the answer, so it shows only at the end */
   get isTitleHidden() {
-    return this.isByEar && !this.progress?.isDone;
+    return this.isByEar && this.drill.isByEar && !this.progress?.isDone;
   }
 
   /** False when the user has to find the root by ear */
@@ -308,6 +340,17 @@ export class DrillSession {
     this.next();
   };
 
+  toggleRandom = () => {
+    this.isRandom = !this.isRandom;
+    writeSetting(RANDOM_KEY, this.isRandom);
+    this.next();
+  };
+
+  /** Goes back to the questions of one drill */
+  stopRandom = () => {
+    if (this.isRandom) this.toggleRandom();
+  };
+
   toggleExtra = () => {
     this.hasExtra = !this.hasExtra;
     this.next();
@@ -343,7 +386,7 @@ export class DrillSession {
     this.#services.audio.stopAll();
     this.turn++;
 
-    if (this.isByEar) this.hear();
+    if (this.isByEar && this.drill.isByEar) this.hear();
   };
 
   /** Plays the answer */
