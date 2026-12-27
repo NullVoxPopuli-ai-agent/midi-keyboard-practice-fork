@@ -55,9 +55,20 @@ export class DrillPage extends Component<Signature> {
     return this.args.drill.items.length > 1;
   }
 
+  /** Without a choice of drill, both extras go together */
+  get extra() {
+    return this.session.isRandom ? "Inversions, and intervals down" : this.args.drill.extra;
+  }
+
+  get canBeByEar() {
+    return this.session.isRandom || this.args.drill.isByEar;
+  }
+
   get hasRoot() {
     return this.session.root !== undefined;
   }
+
+  isAsked = (drill: Drill) => drill === this.session.drill;
 
   isOn = (name: string) => this.session.items.has(name);
 
@@ -92,14 +103,23 @@ export class DrillPage extends Component<Signature> {
 
       <nav class="drills" aria-label="Drills">
         {{#each this.drills key="id" as |drill|}}
-          <LinkTo @route="fundamentals.drill" @model={{drill.id}} class="nvp__button drill">
+          <LinkTo
+            @route="fundamentals.drill"
+            @model={{drill.id}}
+            class="nvp__button drill"
+            aria-current={{if (this.isAsked drill) "true"}}
+            {{on "click" this.session.stopRandom}}
+          >
             {{drill.name}}
           </LinkTo>
         {{/each}}
       </nav>
 
       <div class="choices">
-        {{#if this.hasItems}}
+        {{#if this.session.isRandom}}
+          <p class="hint">Exercises from all drills, with any root. Pick a drill to practice only
+            that one.</p>
+        {{else if this.hasItems}}
           <div class="items" role="group" aria-label="What to practice">
             {{#each @drill.items as |item|}}
               <ToggleButton
@@ -112,25 +132,36 @@ export class DrillPage extends Component<Signature> {
 
         <div class="switches">
           <label>
-            {{if (eq @drill.id "notes") "Note" "Root"}}
-            <select {{on "change" this.chooseRoot}}>
-              <option value="">Any</option>
-              {{#each this.roots as |root|}}
-                <option value={{root.pitch}} selected={{this.isChosenRoot root.pitch}}>
-                  {{root.name}}
-                </option>
-              {{/each}}
-            </select>
+            <input
+              type="checkbox"
+              checked={{this.session.isRandom}}
+              {{on "change" this.session.toggleRandom}}
+            />
+            Random from all drills
           </label>
 
-          {{#if @drill.extra}}
+          {{#unless this.session.isRandom}}
+            <label>
+              {{if (eq @drill.id "notes") "Note" "Root"}}
+              <select {{on "change" this.chooseRoot}}>
+                <option value="">Any</option>
+                {{#each this.roots as |root|}}
+                  <option value={{root.pitch}} selected={{this.isChosenRoot root.pitch}}>
+                    {{root.name}}
+                  </option>
+                {{/each}}
+              </select>
+            </label>
+          {{/unless}}
+
+          {{#if this.extra}}
             <label>
               <input
                 type="checkbox"
                 checked={{this.session.hasExtra}}
                 {{on "change" this.session.toggleExtra}}
               />
-              {{@drill.extra}}
+              {{this.extra}}
             </label>
           {{/if}}
 
@@ -143,7 +174,7 @@ export class DrillPage extends Component<Signature> {
             Show the keys
           </label>
 
-          {{#if @drill.isByEar}}
+          {{#if this.canBeByEar}}
             <label>
               <input
                 type="checkbox"
@@ -158,7 +189,11 @@ export class DrillPage extends Component<Signature> {
 
       <main class="question">
         {{#if this.session.question}}
-          <p class="task">{{@drill.task}}</p>
+          <p class="task" data-test-task>
+            {{! "C major" can be a chord or a scale }}
+            {{#if this.session.isRandom}}<strong>{{this.session.drill.name}}:</strong>{{/if}}
+            {{this.session.drill.task}}
+          </p>
 
           <h1 class="title" data-test-title>
             {{if this.session.isTitleHidden this.session.question.clue this.session.question.title}}
@@ -263,7 +298,7 @@ export class DrillPage extends Component<Signature> {
         text-decoration: none;
       }
 
-      .drill:global(.active) {
+      .drill[aria-current] {
         border-color: var(--app-accent);
         color: var(--app-accent);
       }
@@ -293,6 +328,12 @@ export class DrillPage extends Component<Signature> {
         align-content: center;
         justify-items: center;
         gap: 1rem;
+      }
+
+      .hint {
+        margin: 0;
+        /* as high as the buttons that it replaces */
+        line-height: 2.1rem;
       }
 
       .task,
