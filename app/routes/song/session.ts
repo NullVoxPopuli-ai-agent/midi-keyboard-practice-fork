@@ -3,12 +3,13 @@ import { associateDestroyableChild, registerDestructor } from "@ember/destroyabl
 import { trackedMap } from "@ember/reactive/collections";
 
 import { createPlan, PracticeEngine } from "#utils/practice-engine.ts";
+import { judge, ScoreCard } from "#utils/score.ts";
 import { barAt, toBars, toTime } from "#utils/song.ts";
 
 import type AudioService from "#services/audio.ts";
 import type KeyboardService from "#services/keyboard.ts";
 import type MidiService from "#services/midi.ts";
-import type { DueEvent, Plan } from "#utils/practice-engine.ts";
+import type { DueEvent, Gate, Plan } from "#utils/practice-engine.ts";
 import type { Section, Song, Track } from "#utils/song.ts";
 import type { Voice } from "#utils/synth.ts";
 
@@ -45,6 +46,7 @@ interface Services {
 /** One song that the user practices: what to play, where playback is, and how it goes */
 export class PracticeSession {
   readonly song: Song;
+  readonly card = new ScoreCard();
   readonly #services: Services;
 
   @tracked isPlaying = false;
@@ -67,6 +69,8 @@ export class PracticeSession {
   #currentEngine: PracticeEngine | undefined;
   #frame: number | undefined;
   #lastFrameTime = 0;
+  /** The score of the last run stays until the next one starts, so that the user can read it */
+  #isNewRun = true;
 
   constructor(parent: object, song: Song, services: Services) {
     this.song = song;
@@ -108,8 +112,15 @@ export class PracticeSession {
     return toBars(this.song.bars, this.position);
   }
 
+  /** The first bar that is played from its start */
+  get #nextWholeBar() {
+    // the times are floats, so a bar line can be a hair before the position
+    return Math.ceil(this.barPosition - 0.01) + 1;
+  }
+
   seekBar = (count: number) => {
     this.seek(toTime(this.song.bars, count));
+    this.card.startRun(this.#nextWholeBar);
   };
 
   modeOf = (track: Track): TrackMode => this.#modes.get(track.id) ?? "off";
@@ -124,6 +135,7 @@ export class PracticeSession {
     this.firstBar = firstBar;
     this.lastBar = lastBar;
     this.restart();
+    this.#clearScore();
   };
 
   /**
@@ -139,7 +151,12 @@ export class PracticeSession {
 
     const isInside = this.position >= this.start && this.position < this.end;
 
-    this.seek(isInside && !wasAtStart ? this.position : this.start);
+    if (isInside && !wasAtStart) {
+      this.seek(this.position);
+    } else {
+      this.seek(this.start);
+      this.card.startRun(firstBar);
+    }
   };
 
   isSelected = (section: Section) =>
@@ -212,7 +229,7 @@ export class PracticeSession {
   /** A new selection makes a new plan, which goes on from the same position */
   get #engine() {
     if (this.#currentEngine?.plan !== this.plan) {
-      this.#currentEngine = new PracticeEngine(this.plan, this.position);
+      this.#currentEngine = new PracticeEngine(this.plan, this.position, this.#scoreGate);
     }
 
     this.#currentEngine.speed = this.speed;
@@ -223,6 +240,12 @@ export class PracticeSession {
   play = () => {
     if (this.isPlaying) return;
     if (this.position >= this.end || this.position < this.start) this.restart();
+
+    if (this.#isNewRun) {
+      this.#clearScore();
+      this.card.startRun(this.#nextWholeBar);
+      this.#isNewRun = false;
+    }
 
     this.isPlaying = true;
     this.#lastFrameTime = performance.now();
@@ -249,10 +272,15 @@ export class PracticeSession {
   };
 
   restart = () => {
-    this.hits = 0;
-    this.mistakes = 0;
+    this.#isNewRun = true;
     this.seek(this.start);
   };
+
+  #clearScore() {
+    this.hits = 0;
+    this.mistakes = 0;
+    this.card.reset();
+  }
 
   seek = (position: number) => {
     this.#silence();
@@ -277,14 +305,12 @@ export class PracticeSession {
     this.waitingFor = [];
   };
 
-  #tick = (now: number) => {
-    const seconds = Math.min((now - this.#lastFrameTime) / 1000, LONGEST_FRAME_SECONDS);
-
-    this.#lastFrameTime = now;
-    // the first frame can start before play() was called
-    this.#advance(Math.max(0, seconds));
+  #tick = () => {
+    this.#advance();
 
     if (this.#engine.isFinished) {
+      this.card.moveTo(this.lastBar + 1);
+
       if (!this.isLooping) {
         this.pause();
 
@@ -292,19 +318,29 @@ export class PracticeSession {
       }
 
       this.seek(this.start);
+      this.card.repeatRun(this.firstBar);
     }
 
     this.#frame = requestAnimationFrame(this.#tick);
   };
 
-  #advance(seconds: number) {
+  #advance() {
+    const now = performance.now();
+    const seconds = Math.min((now - this.#lastFrameTime) / 1000, LONGEST_FRAME_SECONDS);
     const engine = this.#engine;
+
+    this.#lastFrameTime = now;
 
     for (const event of engine.advance(seconds)) this.#playEvent(event);
 
     this.position = engine.position;
+    this.card.moveTo(this.currentBar);
     this.#updateWaiting();
   }
+
+  #scoreGate = ({ time }: Gate, offset: number) => {
+    this.card.judge(judge(offset), barAt(this.song.bars, time));
+  };
 
   #updateWaiting() {
     const keys = this.#engine.waitingFor;
@@ -340,11 +376,19 @@ export class PracticeSession {
   #press = (midi: number, velocity: number) => {
     this.#services.audio.pressKey(midi, velocity);
 
+    // up to now, and not up to the last frame
+    if (this.isPlaying) this.#advance();
+
     const result = this.isPlaying ? this.#engine.press(midi) : "ignored";
 
     this.#held.set(midi, result === "ignored" ? "held" : result);
     if (result === "hit") this.hits++;
-    if (result === "wrong") this.mistakes++;
+
+    if (result === "wrong") {
+      this.mistakes++;
+      this.card.judge("wrong", this.currentBar);
+    }
+
     if (this.isPlaying) this.#updateWaiting();
   };
 

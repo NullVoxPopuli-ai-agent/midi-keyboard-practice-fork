@@ -60,6 +60,29 @@ module("Application | practice", function (hooks) {
     assert.dom(NEXT).hasNoText();
   });
 
+  test("the score starts again with the next run, and not at Stop", async function (assert) {
+    await visit("/songs/carol-of-the-bells");
+    assert.dom("[data-test-run-score]").includesText("Whole song");
+    await click(button("Play"));
+    await waitFor(`${NEXT} strong`);
+    await controller.press(70);
+    await controller.release(70);
+    assert.dom("[data-test-judgment]").includesText("Perfect", "the first note starts the song");
+    // before that, it is too early for the next note, and nothing counts
+    await waitUntil(() => document.querySelector(`${NEXT} strong`)?.textContent === "A4");
+    await controller.press(60);
+    await controller.release(60);
+    assert.dom("[data-test-run-score]").includesText("50% D");
+
+    await click(button("Stop"));
+    assert.dom("[data-test-run-score]").includesText("50% D");
+    await click(button("Play"));
+    assert.dom("[data-test-run-score]").doesNotIncludeText("%");
+
+    await fillIn("input[aria-label='Loop end']", "8");
+    assert.dom("[data-test-run-score]").includesText("Bars 1 – 8");
+  });
+
   test("a chord waits until all keys are down together", async function (assert) {
     const events = [60, 64, 67].map((midi) => noteEvents(midi, 0));
     const ons = events.flatMap((pair) => pair.slice(0, 1));

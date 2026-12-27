@@ -24,6 +24,7 @@ import { Icon } from "#components/icon.gts";
 import { KeyboardDialog } from "#components/keyboard-dialog.gts";
 import { Piano } from "#components/piano.gts";
 import { RangeInput } from "#components/range-input.gts";
+import { ScoreBoard } from "#components/score-board.gts";
 import { noteName } from "#utils/notes.ts";
 import { onSpace } from "#utils/on-space.ts";
 import { describeRange } from "#utils/range.ts";
@@ -92,6 +93,14 @@ export class Player extends Component<Signature> {
     const fit = this.keyboard.checkFit(notes);
 
     return { low: Math.min(low, fit?.low ?? low), high: Math.max(high, fit?.high ?? high) };
+  }
+
+  get runLabel() {
+    const { firstBar, lastBar } = this.session;
+
+    return firstBar === 1 && lastBar === this.args.song.bars.length
+      ? "Whole song"
+      : `Bars ${firstBar} – ${lastBar}`;
   }
 
   get barsBeforeLoop() {
@@ -238,6 +247,10 @@ export class Player extends Component<Signature> {
             {{this.session.lastBar}}{{/if}}
         </span>
       </div>
+
+      {{#if this.session.waitsForKeys}}
+        <ScoreBoard class="board" @card={{this.session.card}} @label={{this.runLabel}} />
+      {{/if}}
 
       {{#let this.session.fit as |fit|}}
         {{#if (and fit (not fit.fits))}}
@@ -413,6 +426,10 @@ export class Player extends Component<Signature> {
         font-size: 0.8rem;
         font-variant-numeric: tabular-nums;
         text-align: right;
+      }
+
+      .board {
+        margin: 0 1.5rem 0.5rem;
       }
 
       .notes {

@@ -1,16 +1,12 @@
+import { LEAD_SECONDS, ON_TIME_SECONDS, WINDOW_SECONDS } from "./score.ts";
+
 import type { Drum } from "./drums.ts";
-
-/** How far from its time a hit still counts, in real seconds */
-const WINDOW_SECONDS = 0.12;
-
-/** How far from its time a hit is still on time, in real seconds */
-const ON_TIME_SECONDS = 0.05;
 
 /** How long before its time a pad can be hit, in real seconds, when the beat waits for the pads */
 const EARLY_SECONDS = 0.3;
 
 /**
- * How far apart the hits of one step can be, in real seconds, when the beat waits.
+ * How far apart the hits of one step can be, in real seconds.
  * Pads are only tapped, so unlike with keys, nobody can hold them down together.
  */
 const TOGETHER_SECONDS = 0.12;
@@ -42,14 +38,26 @@ export interface BeatOptions {
   length: number;
   /** Stops at each hit until the user plays it. If not, the beat goes on and hits can be missed. */
   waits: boolean;
-  /** If all drums of a step have to be hit together. Only matters when the beat waits. */
+  /** If all drums of a step have to be hit together */
   isStrict?: boolean;
   stepsPerSecond: number;
   /** In steps. Below 0 is before the beat starts, to count in. */
   position?: number;
   onResult: (target: Target, result: HitResult) => void;
-  /** The drums of a step were not hit together, so all of them have to be hit again */
+  /**
+   * All drums of a step are done. `offset` is how many real seconds the least exact one was
+   * after its time, or how long the beat waited. There is none if the step was missed.
+   */
+  onStep?: (time: number, offset: number | undefined) => void;
+  /** The drums of a step were not hit together. If the beat waits, all have to be hit again. */
   onSplit?: (drums: Drum[]) => void;
+}
+
+/** The drums of one step, when the beat goes on */
+interface Step {
+  drums: Drum[];
+  /** One for each drum that is done */
+  offsets: (number | undefined)[];
 }
 
 /**
@@ -70,11 +78,17 @@ export class BeatEngine {
   #clock = 0;
   /** When each drum of the step was hit, while the beat waits for the other ones */
   #struck = new Map<Drum, number>();
+  /** How many real seconds the beat waited for the open step */
+  #waited = 0;
+  readonly #start: number;
+  /** By time. Only used when the beat goes on. */
+  #steps = new Map<number, Step>();
 
   constructor(options: BeatOptions) {
     this.#options = options;
     this.stepsPerSecond = options.stepsPerSecond;
     this.position = options.position ?? 0;
+    this.#start = this.position;
     this.#openTargets();
   }
 
@@ -94,7 +108,11 @@ export class BeatEngine {
 
     if (this.#options.waits) {
       this.#dropSplitHits();
-      this.position = Math.max(this.position, Math.min(target, this.#open[0]?.time ?? target));
+
+      const reached = Math.max(this.position, Math.min(target, this.#open[0]?.time ?? target));
+
+      this.position = reached;
+      this.#waited += Math.max(0, target - reached) / this.stepsPerSecond;
 
       return;
     }
@@ -105,7 +123,10 @@ export class BeatEngine {
     const oldest = this.position - WINDOW_SECONDS * this.stepsPerSecond;
 
     for (const target of this.#open) {
-      if (target.time < oldest) this.#options.onResult(target, "missed");
+      if (target.time >= oldest) continue;
+
+      this.#options.onResult(target, "missed");
+      this.#finishDrum(target, undefined);
     }
 
     this.#open = this.#open.filter(({ time }) => time >= oldest);
@@ -134,9 +155,11 @@ export class BeatEngine {
 
     this.#open = this.#open.filter((other) => other !== target);
 
-    const result = judge(secondsAfter(target));
+    const offset = secondsAfter(target);
+    const result = compare(offset);
 
     onResult(target, result);
+    this.#finishDrum(target, offset);
 
     return result;
   }
@@ -145,11 +168,46 @@ export class BeatEngine {
   #finishStep() {
     if (this.#open.some(({ hit }) => !this.#struck.has(hit.drum))) return;
 
-    for (const target of this.#open) this.#options.onResult(target, "on-time");
+    const { onResult, onStep } = this.#options;
+    const time = this.#open[0]?.time ?? this.position;
+    const isStart = (time - this.#start) / this.stepsPerSecond < LEAD_SECONDS;
 
+    for (const target of this.#open) onResult(target, "on-time");
+
+    // the first step starts the beat, so there is nothing to be early or late for
+    onStep?.(time, isStart ? 0 : (this.position - time) / this.stepsPerSecond + this.#waited);
+
+    this.#waited = 0;
     this.#open = [];
     this.#struck.clear();
     this.#openTargets();
+  }
+
+  /** Like `#finishStep`, for a beat that goes on */
+  #finishDrum({ time }: Target, offset: number | undefined) {
+    const step = this.#steps.get(time);
+
+    if (!step) return;
+
+    step.offsets.push(offset);
+    if (step.offsets.length < step.drums.length) return;
+
+    this.#steps.delete(time);
+
+    const { isStrict, onStep, onSplit } = this.#options;
+    const played = step.offsets.filter((other) => other !== undefined);
+
+    if (played.length < step.drums.length) {
+      onStep?.(time, undefined);
+    } else if (isStrict && Math.max(...played) - Math.min(...played) > TOGETHER_SECONDS) {
+      onStep?.(time, undefined);
+      onSplit?.(step.drums);
+    } else {
+      onStep?.(
+        time,
+        played.reduce((worst, other) => (Math.abs(other) > Math.abs(worst) ? other : worst)),
+      );
+    }
   }
 
   /** A hit that was alone for too long does not count, so its drum has to be hit again */
@@ -185,7 +243,16 @@ export class BeatEngine {
   }
 
   #openNext() {
-    this.#open.push(this.#targetAt(this.#next++));
+    const target = this.#targetAt(this.#next++);
+
+    this.#open.push(target);
+
+    if (this.#options.waits) return;
+
+    const step = this.#steps.get(target.time) ?? { drums: [], offsets: [] };
+
+    step.drums.push(target.hit.drum);
+    this.#steps.set(target.time, step);
   }
 
   #targetAt(index: number): Target {
@@ -198,7 +265,7 @@ export class BeatEngine {
   }
 }
 
-function judge(secondsAfter: number) {
+function compare(secondsAfter: number) {
   if (Math.abs(secondsAfter) <= ON_TIME_SECONDS) return "on-time";
 
   return secondsAfter < 0 ? "early" : "late";

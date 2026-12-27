@@ -1,3 +1,5 @@
+import { LEAD_SECONDS } from "./score.ts";
+
 import type { Note } from "./song.ts";
 
 /** Notes of a chord can start a little apart, in files that a person recorded */
@@ -38,6 +40,12 @@ export interface DueEvent extends PlannedEvent {
  * - ignored: the key does not count, for example because it is too early
  */
 export type PressResult = "hit" | "wrong" | "ignored";
+
+/**
+ * All keys of a gate are down.
+ * `offset` is how many real seconds that was after its time. Below 0 is early.
+ */
+export type OnGate = (gate: Gate, offset: number) => void;
 
 export function createPlan(options: {
   start: number;
@@ -93,10 +101,16 @@ export class PracticeEngine {
   #nextEvent = 0;
   /** The keys of the next gate that are down, and that went down for this gate */
   #pressed = new Set<number>();
+  /** How many real seconds playback waited at the next gate */
+  #waited = 0;
+  readonly #firstPosition: number;
+  readonly #onGate: OnGate | undefined;
 
-  constructor(plan: Plan, position = plan.start) {
+  constructor(plan: Plan, position = plan.start, onGate?: OnGate) {
     this.plan = plan;
+    this.#onGate = onGate;
     this.#position = Math.min(Math.max(position, plan.start), plan.end);
+    this.#firstPosition = this.#position;
     this.#nextGate = indexFrom(plan.gates, this.#position);
     this.#nextEvent = indexFrom(plan.events, this.#position);
   }
@@ -127,6 +141,8 @@ export class PracticeEngine {
 
     this.#position = isHeld ? Math.max(gate.time, from) : target;
 
+    if (isHeld) this.#waited += seconds - (this.#position - from) / this.speed;
+
     const due: DueEvent[] = [];
 
     for (;;) {
@@ -156,8 +172,14 @@ export class PracticeEngine {
     this.#pressed.add(key);
 
     if (this.#pressed.size === gate.keys.size) {
+      const isStart = (gate.time - this.#firstPosition) / this.speed < LEAD_SECONDS;
+      const offset = (this.#position - gate.time) / this.speed + this.#waited;
+
       this.#pressed.clear();
       this.#nextGate++;
+      this.#waited = 0;
+      // the first gate starts the music, so there is nothing to be early or late for
+      this.#onGate?.(gate, isStart ? 0 : offset);
     }
 
     return "hit";

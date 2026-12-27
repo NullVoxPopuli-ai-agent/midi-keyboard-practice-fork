@@ -18,6 +18,11 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.
   There are basic beats, metal beats, and beats in 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8. The challenge plays random rhythms in random time signatures, at one tempo.
   The pads are expected to send the notes 36 to 43. If yours do not, hit each pad once in Pads. The order of the lanes can be changed there too.
+- **Score**: songs and drums have a score from 0 to 100%, for the whole run and for the last 16, 24, and 32 measures. Repeated measures count each time.
+  A step is perfect (100%) within 30 ms, great (80%) within 50 ms, and good (50%) within 120 ms. Notes at the same time are one step, and the least exact one decides.
+  A missed step and a wrong note are 0%.
+  When playback waits for you, the time that it had to wait is how late you are. More than 120 ms early or late is OK (20%).
+  The first note starts the music, so it is always perfect.
 - **Screen**: it stays on while you play, until 10 minutes after the last note.
 - **Range**: press the first and the last key of your controller once.
   Each song, track, and part then shows if it fits on those keys.
@@ -31,6 +36,7 @@ Without a controller, you can click the keys on the screen.
 - `app/utils/song`: reads a MIDI file into tracks, bars, and named parts.
 - `app/utils/range`: compares notes with the keys of the controller.
 - `app/utils/practice-engine`: decides what plays and where playback waits. It has no clock and no sound, so tests can step through it.
+- `app/utils/score`: turns early and late hits into points, and adds them up for the run and for the last measures.
 - `app/utils/notation`: turns the notes of a MIDI file into note values, rests, and ties. [VexFlow](https://vexflow.com) draws them.
 - `app/utils/synth`: the piano sound, made with Web Audio.
 - `app/utils/theory`: how intervals, chords, and scales are built, and how their notes are written.
