@@ -2,6 +2,7 @@ import { tracked } from "@glimmer/tracking";
 import Service from "@ember/service";
 
 import carolOfTheBells from "#app/songs/carol-of-the-bells.mid?url";
+import korobeiniki from "#app/songs/korobeiniki.mid?url";
 import { parseSong, type Song, UnreadableMidiError } from "#utils/song.ts";
 import { type Upload, uploadStore } from "#utils/upload-store.ts";
 
@@ -11,7 +12,10 @@ export interface LibraryEntry {
   isUpload: boolean;
 }
 
-const BUILT_IN = [{ id: "carol-of-the-bells", title: "Carol of the Bells", url: carolOfTheBells }];
+const BUILT_IN = [
+  { id: "carol-of-the-bells", title: "Carol of the Bells", url: carolOfTheBells },
+  { id: "korobeiniki", title: "Korobeiniki (Tetris theme)", url: korobeiniki },
+];
 
 export default class LibraryService extends Service {
   @tracked entries: readonly LibraryEntry[] = [];

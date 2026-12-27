@@ -1,6 +1,7 @@
 import { module, test } from "qunit";
 
 import carolOfTheBells from "#app/songs/carol-of-the-bells.mid?url";
+import korobeiniki from "#app/songs/korobeiniki.mid?url";
 import { midiBytes, noteEvents } from "#test-helpers/midi.ts";
 import { parseSong, UnreadableMidiError } from "#utils/song.ts";
 
@@ -24,6 +25,27 @@ module("Unit | song", function () {
       [70, 69, 70, 67],
       "the theme",
     );
+  });
+
+  test("Korobeiniki", async function (assert) {
+    const response = await fetch(korobeiniki);
+    const song = parseSong(new Uint8Array(await response.arrayBuffer()), "file name");
+    const keys = song.tracks.flatMap((track) => track.notes.map((note) => note.midi));
+
+    assert.strictEqual(song.title, "Korobeiniki (Tetris theme)");
+    assert.deepEqual(
+      song.tracks.map((track) => track.name),
+      ["Right hand", "Left hand"],
+    );
+    assert.strictEqual(song.bars.length, 44);
+    assert.deepEqual(song.sections[0], { name: "Tune with long notes", firstBar: 1, lastBar: 8 });
+    assert.deepEqual(song.sections.at(-1), { name: "Ending", firstBar: 41, lastBar: 44 });
+    assert.deepEqual(
+      song.tracks[0]?.notes.slice(0, 7).map((note) => note.midi),
+      [76, 71, 72, 74, 72, 71, 69],
+      "the tune",
+    );
+    assert.deepEqual([Math.min(...keys), Math.max(...keys)], [45, 81], "it fits on 49 keys");
   });
 
   test("times follow the tempo changes", function (assert) {
