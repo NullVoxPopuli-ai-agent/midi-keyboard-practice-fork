@@ -1,7 +1,7 @@
 import Component from "@glimmer/component";
-import { cached, tracked } from "@glimmer/tracking";
+import { cached } from "@glimmer/tracking";
 
-import { modifier } from "ember-modifier";
+import { LiveCanvas, type Size } from "#components/live-canvas.gts";
 
 import { drawNotes } from "./draw-notes.ts";
 
@@ -20,8 +20,6 @@ export interface Signature {
 }
 
 export class FallingNotes extends Component<Signature> {
-  @tracked size = { width: 0, height: 0 };
-
   @cached
   get tracks() {
     const { session } = this.args;
@@ -35,61 +33,24 @@ export class FallingNotes extends Component<Signature> {
       .sort((a, b) => Number(a.isPractice) - Number(b.isPractice));
   }
 
-  measure = modifier((canvas: HTMLCanvasElement) => {
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) this.size = { width: entry.contentRect.width, height: entry.contentRect.height };
-    });
-
-    observer.observe(canvas);
-
-    return () => observer.disconnect();
-  });
-
-  /** Runs again when something that it reads changes, such as the position */
-  draw = modifier((canvas: HTMLCanvasElement) => {
-    const { width, height } = this.size;
-    const context = canvas.getContext("2d");
+  draw = (context: CanvasRenderingContext2D, size: Size) => {
     const { session, keys, reach } = this.args;
-    const { position } = session;
 
-    if (!context || width === 0 || height === 0) return;
-
-    const scale = window.devicePixelRatio;
-    const pixelWidth = Math.round(width * scale);
-    const pixelHeight = Math.round(height * scale);
-
-    // a new size clears the canvas, even when it is the same
-    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-
-    context.setTransform(scale, 0, 0, scale, 0, 0);
     drawNotes(context, {
-      width,
-      height,
-      position,
+      ...size,
+      position: session.position,
       keys,
       reach,
       bars: session.song.bars,
       tracks: this.tracks,
     });
-  });
+  };
 
   <template>
-    <canvas
-      class="notes"
-      role="img"
+    <LiveCanvas
+      @draw={{this.draw}}
       aria-label="The notes to play next, falling toward their keys"
-      {{this.measure}}
-      {{this.draw}}
       ...attributes
-    ></canvas>
-
-    <style scoped>
-      .notes {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-    </style>
+    />
   </template>
 }

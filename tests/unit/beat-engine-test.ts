@@ -1,20 +1,21 @@
 import { module, test } from "qunit";
 
 import { BEATS, BEATS_PER_BAR } from "#app/routes/drums/beat/beats.ts";
-import { BeatEngine, type Hit, type HitResult } from "#utils/beat-engine.ts";
+import { BeatEngine, type Hit } from "#utils/beat-engine.ts";
 
 const KICK: Hit = { step: 0, drum: "kick" };
 const HAT: Hit = { step: 0, drum: "closed-hat" };
 const SNARE: Hit = { step: 2, drum: "snare" };
 
 /** 2 steps are 1 second, and the beat repeats after 2 seconds */
-function setup(options: { waits: boolean; position?: number }) {
-  const results = new Map<Hit, HitResult | undefined>();
+function setup(options: { waits: boolean; isStrict?: boolean; position?: number }) {
+  /** With the step and the drum of each hit */
+  const results: string[] = [];
   const engine = new BeatEngine({
     hits: [KICK, HAT, SNARE],
     length: 4,
     stepsPerSecond: 2,
-    onResult: (hit, result) => results.set(hit, result),
+    onResult: ({ hit, time }, result) => results.push(`${time} ${hit.drum} ${result}`),
     ...options,
   });
 
@@ -45,6 +46,23 @@ module("Unit | beat engine", function () {
     assert.deepEqual(engine.waitingFor, ["kick", "closed-hat"]);
   });
 
+  test("the drums of a step have to be hit together", function (assert) {
+    const { engine, results } = setup({ waits: true, isStrict: true });
+
+    engine.strike("kick");
+    engine.advance(0.2);
+    assert.deepEqual(engine.waitingFor, ["kick", "closed-hat"], "the kick was alone for too long");
+    engine.strike("closed-hat");
+    assert.deepEqual(engine.waitingFor, ["kick"], "the kick from before does not count");
+    engine.advance(0.2);
+    assert.deepEqual(results, []);
+
+    engine.strike("closed-hat");
+    engine.advance(0.05);
+    engine.strike("kick");
+    assert.deepEqual(results, ["0 kick on-time", "0 closed-hat on-time"]);
+  });
+
   test("it compares hits with the time", function (assert) {
     const { engine, results } = setup({ waits: false, position: -1 });
 
@@ -59,10 +77,9 @@ module("Unit | beat engine", function () {
 
     // the repeat, with no hits
     engine.advance(0.9);
-    assert.strictEqual(results.get(KICK), undefined, "it can be played again");
+    assert.deepEqual(results, ["0 kick early", "0 closed-hat on-time", "2 snare late"]);
     engine.advance(0.3);
-    assert.strictEqual(results.get(KICK), "missed");
-    assert.strictEqual(results.get(SNARE), "late", "it stays until it comes up again");
+    assert.deepEqual(results.slice(3), ["4 kick missed", "4 closed-hat missed"]);
   });
 
   test("it corrects the time for slow speakers", function (assert) {
