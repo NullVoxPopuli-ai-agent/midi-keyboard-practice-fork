@@ -14,6 +14,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
 - **Fundamentals**: drills for notes, intervals, chords, scales, arpeggios, and chord progressions.
   They only ask for keys that your controller has. You can also do most of them by ear.
   The root of a chord, a scale, or an interval has an "R" on the piano and next to its name.
+  "Show the keys" lights up the keys, and shows the exercise as sheet music above the piano.
 - **Drums**: beats for the 8 pads of your controller. Each pad has a lane, and its notes scroll up to a target, like in DDR. The scroll speed can be changed without the tempo. The Grid view shows the whole beat at once.
   Hit the pads of notes in the same row together.
   The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.

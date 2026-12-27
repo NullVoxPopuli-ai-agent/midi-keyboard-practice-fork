@@ -1,6 +1,6 @@
-import { UNITS_PER_QUARTER } from "#utils/notation.ts";
+import { UNITS_PER_QUARTER } from "./notation.ts";
 
-import type { Clef, Measure, Symbol } from "#utils/notation.ts";
+import type { Clef, Measure, Symbol, WrittenNote } from "./notation.ts";
 import type { RenderContext, Stave, StaveNote } from "vexflow";
 import type * as VexFlowModule from "vexflow/bravura";
 
@@ -13,9 +13,18 @@ export interface SheetOptions {
   reach: Record<Clef, { low: number; high: number } | undefined>;
   ink: string;
   /** Without a color, a note is as the rest of the sheet */
-  colorOf: (trackId: number) => string | undefined;
+  colorOf: (note: WrittenNote, start: number) => string | undefined;
   /** The sheet gets smaller when it would be higher than this */
   maxHeight: number;
+  /** The sheet gets larger until this, when there is room. It is 1 unless something else is given. */
+  maxScale?: number;
+  /** The staves to draw. Both, unless something else is given. */
+  clefs?: readonly Clef[];
+  /** Without it, there are no time signatures and no numbers of bars */
+  hasTime?: boolean;
+  /** The notes that get an R next to them */
+  isRoot?: (note: WrittenNote, start: number) => boolean;
+  rootColor?: string;
 }
 
 /** Where a moment of the song is on the page */
@@ -59,6 +68,29 @@ export function widthOf(measure: Measure) {
   return Math.max(SMALLEST_BAR, positions.size * SYMBOL_WIDTH);
 }
 
+/** The room that all bars need in one line */
+export const naturalWidth = (measures: readonly Measure[]) =>
+  measures.reduce(
+    (sum, measure) => sum + widthOf(measure),
+    MARGIN * 2 + (measures[0] ? lineStart(measures[0]) : 0),
+  );
+
+/** The lowest and the highest key on a staff */
+export function reachOf(measures: readonly Measure[], clef: Clef) {
+  const keys = measures
+    .flatMap((measure) => measure.staves[clef])
+    .flatMap((voice) => voice.symbols)
+    .flatMap((symbol) => symbol.pitches)
+    .map((pitch) => pitch.midi);
+
+  if (keys.length === 0) return;
+
+  return {
+    low: keys.reduce((a, b) => Math.min(a, b)),
+    high: keys.reduce((a, b) => Math.max(a, b)),
+  };
+}
+
 const lineStart = (measure: Measure) => FIRST_BAR_EXTRA + Math.abs(measure.sharps) * SHARP_WIDTH;
 
 /**
@@ -97,8 +129,13 @@ export function barsInLine(measures: readonly Measure[], start: number, width: n
   return count;
 }
 
-export function scaleOf({ reach, maxHeight }: Pick<SheetOptions, "reach" | "maxHeight">) {
-  return Math.min(1, maxHeight / layOut(reach).height);
+export function scaleOf({
+  reach,
+  maxHeight,
+  maxScale = 1,
+  clefs = CLEFS,
+}: Pick<SheetOptions, "reach" | "maxHeight" | "maxScale" | "clefs">) {
+  return Math.min(maxScale, maxHeight / layOut(reach, clefs).height);
 }
 
 /** Draws one line of sheet music as SVG, in place of what was in the element */
@@ -108,8 +145,8 @@ export function drawSheet(
   options: SheetOptions,
 ): Anchor[] {
   const { Renderer, StaveConnector } = vexflow;
-  const { measures, ink } = options;
-  const { tops, height } = layOut(options.reach);
+  const { measures, ink, clefs = CLEFS, hasTime = true } = options;
+  const { tops, height } = layOut(options.reach, clefs);
   const scale = scaleOf(options);
   const width = options.width / scale;
 
@@ -140,8 +177,9 @@ export function drawSheet(
 
   measures.forEach((measure, index) => {
     const barWidth = widthOf(measure) * stretch + (index === 0 ? lineStart(first) : 0);
-    const staves = CLEFS.map((clef) =>
+    const staves = clefs.map((clef) =>
       makeStave(vexflow, {
+        hasTime,
         clef,
         x,
         y: tops[clef],
@@ -174,7 +212,7 @@ export function drawSheet(
     }
 
     anchors.push(
-      ...drawMeasure(vexflow, context, { measure, staves, options, written, x: noteStart }),
+      ...drawMeasure(vexflow, context, { measure, clefs, staves, options, written, x: noteStart }),
     );
     x += barWidth;
   });
@@ -204,13 +242,21 @@ export function xAt(anchors: readonly Anchor[], position: number): number | unde
 }
 
 /** The staves move apart when notes are far above or below the lines */
-function layOut(reach: SheetOptions["reach"]) {
+function layOut(reach: SheetOptions["reach"], clefs: readonly Clef[]) {
   // 12 keys are 7 steps on the staff
   const steps = (keys: number) => Math.max(0, (keys * 7) / 12) * STEP_HEIGHT;
   const above = (clef: Clef) =>
     STAFF_ROOM + steps((reach[clef]?.high ?? LINES[clef].high) - LINES[clef].high);
   const below = (clef: Clef) =>
     STAFF_ROOM + steps(LINES[clef].low - (reach[clef]?.low ?? LINES[clef].low));
+
+  const [only] = clefs;
+
+  if (only && clefs.length === 1) {
+    const top = above(only);
+
+    return { tops: { treble: top, bass: top }, height: top + STAFF_HEIGHT + below(only) };
+  }
 
   const treble = above("treble");
   const bass = treble + STAFF_HEIGHT + Math.max(below("treble") + above("bass") - STAFF_ROOM, 50);
@@ -227,9 +273,10 @@ function makeStave(
     width: number;
     measure: Measure;
     before: Measure | undefined;
+    hasTime: boolean;
   },
 ): Stave {
-  const { clef, measure, before } = options;
+  const { clef, measure, before, hasTime } = options;
   const stave = new vexflow.Stave(options.x, options.y, options.width, {
     spaceAboveStaffLn: 0,
     spaceBelowStaffLn: 0,
@@ -244,11 +291,11 @@ function makeStave(
     );
   }
 
-  if (!before || signatureOf(before) !== signatureOf(measure)) {
+  if (hasTime && (!before || signatureOf(before) !== signatureOf(measure))) {
     stave.addTimeSignature(signatureOf(measure));
   }
 
-  if (clef === "treble") stave.setMeasure(measure.number);
+  if (hasTime && clef === "treble") stave.setMeasure(measure.number);
 
   return stave;
 }
@@ -283,12 +330,14 @@ function drawMeasure(
   context: RenderContext,
   {
     measure,
+    clefs,
     staves,
     options,
     written,
     x,
   }: {
     measure: Measure;
+    clefs: readonly Clef[];
     staves: Stave[];
     options: SheetOptions;
     /** All symbols of each voice in this line, which the ties need */
@@ -297,7 +346,7 @@ function drawMeasure(
   },
 ): Anchor[] {
   const { Accidental, Beam, Formatter, Tuplet, Voice } = vexflow;
-  const parts = CLEFS.flatMap((clef, index) => {
+  const parts = clefs.flatMap((clef, index) => {
     const stave = staves[index];
 
     if (!stave) return [];
@@ -310,7 +359,10 @@ function drawMeasure(
       const stem = shown.length > 1 ? (id === 0 ? 1 : -1) : undefined;
       const entries = symbols.map((symbol) => ({
         symbol,
-        note: makeNote(vexflow, clef, symbol, stem, options),
+        note: makeNote(vexflow, clef, symbol, stem, {
+          ...options,
+          start: measure.start + symbol.position,
+        }),
       }));
 
       const key = `${clef} ${id}`;
@@ -340,7 +392,7 @@ function drawMeasure(
     });
   });
 
-  for (const clef of CLEFS) {
+  for (const clef of clefs) {
     const voices = parts.filter((part) => part.clef === clef).map((part) => part.voice);
 
     Accidental.applyAccidentals(voices, vexflowKey(measure.sharps));
@@ -349,12 +401,14 @@ function drawMeasure(
   const formatter = new Formatter();
 
   // voices of one staff make room for each other, and all voices line up
-  for (const clef of CLEFS) {
+  for (const clef of clefs) {
     formatter.joinVoices(parts.filter((part) => part.clef === clef).map((part) => part.voice));
   }
 
   const [stave] = staves;
-  const room = stave ? stave.getNoteEndX() - x - 10 : 0;
+  const room = stave
+    ? stave.getNoteEndX() - x - (options.isRoot ? 10 + ROOT_MARK_RADIUS * 2 : 10)
+    : 0;
 
   formatter.format(
     parts.map((part) => part.voice),
@@ -367,6 +421,14 @@ function drawMeasure(
     for (const tuplet of tuplets) tuplet.setContext(context).draw();
   }
 
+  for (const { symbol, note } of parts.flatMap((part) => part.entries)) {
+    symbol.pitches.forEach((pitch, index) => {
+      if (!options.isRoot?.(pitch, measure.start + symbol.position)) return;
+
+      drawRootMark(context, note, index, options);
+    });
+  }
+
   const anchors = new Map<number, number>([[measure.start, x]]);
 
   for (const { symbol, note } of parts.flatMap((part) => part.entries)) {
@@ -376,12 +438,43 @@ function drawMeasure(
   return [...anchors].map(([position, left]) => ({ position, x: left }));
 }
 
+const ROOT_MARK_RADIUS = 5.5;
+
+/** An R in a circle, to the right of the note, as on the piano */
+function drawRootMark(
+  context: RenderContext,
+  note: StaveNote,
+  index: number,
+  { rootColor, ink }: Pick<SheetOptions, "rootColor" | "ink">,
+) {
+  const y = note.getYs()[index];
+
+  if (y === undefined) return;
+
+  const x = note.getNoteHeadEndX() + ROOT_MARK_RADIUS + 4;
+  const color = rootColor ?? ink;
+
+  context.save();
+  context.openGroup("root");
+  context.setStrokeStyle(color);
+  context.setFillStyle("none");
+  context.setLineWidth(1);
+  context.beginPath();
+  context.arc(x, y, ROOT_MARK_RADIUS, 0, Math.PI * 2, false);
+  context.stroke();
+  context.setFillStyle(color);
+  context.setFont("sans-serif", 6, "bold");
+  context.fillText("R", x - context.measureText("R").width / 2, y + 2.8);
+  context.closeGroup();
+  context.restore();
+}
+
 function makeNote(
   { Dot, StaveNote }: VexFlow,
   clef: Clef,
   symbol: Symbol,
   stem: number | undefined,
-  { colorOf, ink }: Pick<SheetOptions, "colorOf" | "ink">,
+  { colorOf, ink, start }: Pick<SheetOptions, "colorOf" | "ink"> & { start: number },
 ) {
   const { pitches, value, isDotted } = symbol;
   const isRest = pitches.length === 0;
@@ -401,8 +494,8 @@ function makeNote(
   note.setStemStyle({ strokeStyle: ink, fillStyle: ink });
   note.setLedgerLineStyle({ strokeStyle: ink });
 
-  pitches.forEach(({ trackId }, index) => {
-    const color = colorOf(trackId);
+  pitches.forEach((pitch, index) => {
+    const color = colorOf(pitch, start);
 
     if (color) note.setKeyStyle(index, { fillStyle: color, strokeStyle: color });
   });
