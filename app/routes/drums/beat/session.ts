@@ -10,6 +10,7 @@ import {
   type Target,
 } from "#utils/beat-engine.ts";
 import { type Drum, drumName, DRUMS } from "#utils/drums.ts";
+import { judge, type Judgment, ScoreCard, WINDOW_SECONDS } from "#utils/score.ts";
 
 import type { Beat } from "./beats.ts";
 import type AudioService from "#services/audio.ts";
@@ -59,6 +60,12 @@ export interface LaneNote {
   look: "coming" | "missed";
 }
 
+/** The other ones have a message that says more */
+const PRAISE: Partial<Record<Judgment, string>> = {
+  perfect: "Perfect",
+  great: "Great",
+};
+
 const keyOf = (time: number, drum: Drum) => `${time} ${drum}`;
 
 const noScore = () => ({ "on-time": 0, early: 0, late: 0, missed: 0, wrong: 0 });
@@ -72,6 +79,7 @@ interface Services {
 /** One beat that the user practices: where it is, and how it goes */
 export class BeatSession {
   @tracked beat: Beat;
+  readonly card = new ScoreCard();
   readonly #services: Services;
 
   @tracked mode: Mode;
@@ -182,14 +190,14 @@ export class BeatSession {
   /** Another beat, with the same mode and the same tempo */
   load = (beat: Beat) => {
     this.stop();
-    this.#lastResults.clear();
-    this.score = noScore();
-    this.feedback = "";
+    this.#clearScore();
     this.beat = beat;
   };
 
   setMode = (mode: Mode) => {
     this.stop();
+    // the scores of the modes do not compare
+    this.#clearScore();
     this.mode = mode;
   };
 
@@ -213,15 +221,20 @@ export class BeatSession {
     else this.play();
   };
 
+  #clearScore() {
+    this.#lastResults.clear();
+    this.score = noScore();
+    this.card.reset();
+    this.feedback = "";
+    this.lastResult = undefined;
+  }
+
   play = () => {
     if (this.isPlaying) return;
 
     const countIn = this.mode === "time" ? this.#countIn : 0;
 
-    this.#lastResults.clear();
-    this.score = noScore();
-    this.feedback = "";
-    this.lastResult = undefined;
+    this.#clearScore();
     this.position = -countIn;
     this.#nextStep = -countIn;
     this.#engine =
@@ -236,6 +249,7 @@ export class BeatSession {
             stepsPerSecond: this.#stepsPerSecond,
             position: this.position,
             onResult: this.#showResult,
+            onStep: this.#scoreStep,
             onSplit: this.#showSplit,
           });
 
@@ -274,16 +288,10 @@ export class BeatSession {
   };
 
   #finish() {
-    const { early, late, missed, wrong } = this.score;
-    const total = this.onTime + early + late + missed;
-
+    this.card.moveTo(this.beat.bars.length);
     this.stop();
     this.lastResult = undefined;
-    this.feedback = {
-      wait: `Done, with ${wrong} wrong`,
-      time: `Done: ${Math.round((this.onTime / total) * 100)}% on time`,
-      listen: "",
-    }[this.mode];
+    this.feedback = this.mode === "listen" ? "" : `Done: ${this.card.percent ?? 0}%`;
   }
 
   #advance() {
@@ -296,6 +304,7 @@ export class BeatSession {
       this.#engine.advance(seconds);
       this.position = this.#engine.position;
       this.#updateWaiting();
+      this.#finishMeasures();
     } else {
       this.position += seconds * this.#stepsPerSecond;
     }
@@ -303,10 +312,29 @@ export class BeatSession {
     this.#updateBar();
   }
 
-  #updateBar() {
+  /** Late hits still count, so a measure is only finished a moment after its end */
+  #finishMeasures() {
+    const late = this.mode === "time" ? WINDOW_SECONDS * this.#stepsPerSecond : 0;
+
+    this.card.moveTo(this.#measureAt(this.position - late));
+  }
+
+  /** Counts all measures, also those of the repeats */
+  #measureAt(position: number) {
     const { bars, length } = this.beat;
-    const step = Math.max(0, this.position) % length;
-    const index = bars.findLastIndex(({ start }) => start <= step);
+    const step = Math.max(0, position);
+
+    return Math.floor(step / length) * bars.length + this.#barAt(step);
+  }
+
+  #barAt(step: number) {
+    const { bars, length } = this.beat;
+
+    return bars.findLastIndex(({ start }) => start <= step % length);
+  }
+
+  #updateBar() {
+    const index = this.#barAt(Math.max(0, this.position));
 
     if (index !== this.barIndex) this.barIndex = index;
   }
@@ -348,6 +376,17 @@ export class BeatSession {
   #showSplit = (drums: Drum[]) => {
     this.lastResult = "wrong";
     this.feedback = `Together: ${drums.map(drumName).join(" + ")}`;
+  };
+
+  #scoreStep = (time: number, offset: number | undefined) => {
+    // the first step of a repeat that does not come
+    if (time >= this.lastStep) return;
+
+    const judgment = judge(offset);
+    const praise = PRAISE[judgment];
+
+    this.card.judge(judgment, this.#measureAt(time));
+    if (praise) this.feedback = praise;
   };
 
   #showResult = ({ hit, time }: Target, result: HitResult) => {
@@ -396,7 +435,12 @@ export class BeatSession {
     // nobody has to be on time when the beat waits, so there is nothing to correct
     const result = this.#engine.strike(drum, this.mode === "time" ? audio.latency : 0);
 
-    if (result === "wrong") this.#count(result, drum);
+    if (result === "wrong") {
+      this.#count(result, drum);
+      // many people tap along while the app counts in
+      if (this.position >= 0) this.card.judge("wrong", this.#measureAt(this.position));
+    }
+
     this.#held.set(drum, PAD_STATES[result]);
     this.#updateWaiting();
   };

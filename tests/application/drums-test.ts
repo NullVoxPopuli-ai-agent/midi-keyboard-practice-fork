@@ -80,6 +80,30 @@ module("Application | drums", function (hooks) {
     assert.deepEqual(litPads(), []);
   });
 
+  test("the measures of a beat that never ends are counted", async function (assert) {
+    await visit("/drums/four-on-the-floor");
+    assert.dom("[data-test-window='16']").includesText("16 to go");
+    for (let step = 0; step < 18; step++) await click("[aria-label='Faster']");
+    await click(control("button", "Start"));
+
+    // as fast as the beat allows, so not on time
+    while (!document.querySelector("[data-test-window='16']")?.textContent.includes("14 to go")) {
+      const pads = litPads();
+
+      if (pads.length > 0) await Promise.all(pads.map((pad) => hit(35 + pad)));
+      else await new Promise(requestAnimationFrame);
+    }
+
+    assert.dom("[data-test-window='24']").includesText("22 to go");
+    assert.dom("[data-test-window='32']").includesText("30 to go");
+
+    await click(control("button", "Stop"));
+    assert.dom("[data-test-run-score] [data-grade]").exists("the score stays");
+
+    await click(control("button", "Listen"));
+    assert.dom("[data-test-run-score]").doesNotExist();
+  });
+
   test("the grid shows the whole beat, and the browser remembers the view", async function (assert) {
     await visit("/drums/rock");
     assert.dom("[data-test-hit]").doesNotExist();

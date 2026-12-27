@@ -15,6 +15,7 @@ import { ToggleButton } from "nvp.ui/toggle-button";
 import { Icon } from "#components/icon.gts";
 import { LiveCanvas, type Size } from "#components/live-canvas.gts";
 import { PageHeader } from "#components/page-header.gts";
+import { ScoreBoard } from "#components/score-board.gts";
 import { noteName } from "#utils/notes.ts";
 import { onSpace } from "#utils/on-space.ts";
 import { readSetting, writeSetting } from "#utils/storage.ts";
@@ -89,6 +90,11 @@ export class BeatPage extends Component<Signature> {
   /** The beats of the same group. A challenge has none. */
   get siblings() {
     return BEAT_GROUPS.find(({ beats }) => this.isInGroup(beats))?.beats ?? [];
+  }
+
+  /** Only a challenge has an end */
+  get runLabel() {
+    return this.args.beat.isChallenge ? "Whole challenge" : "Since the start";
   }
 
   /** The tempo stays, so that only the rhythms are new */
@@ -261,6 +267,10 @@ export class BeatPage extends Component<Signature> {
           </p>
         </div>
 
+        {{#if (not (eq this.session.mode "listen"))}}
+          <ScoreBoard @card={{this.session.card}} @label={{this.runLabel}} />
+        {{/if}}
+
         <p class="score" data-test-score>
           {{#if (eq this.session.mode "wait")}}
             {{this.session.onTime}}
@@ -410,7 +420,7 @@ export class BeatPage extends Component<Signature> {
 
       .lanes {
         position: relative;
-        flex: 1 0 22rem;
+        flex: 1 0 18rem;
         /* the canvas fills this, so it must not make it bigger */
         height: 0;
         border: 1px solid var(--app-line);
@@ -419,7 +429,7 @@ export class BeatPage extends Component<Signature> {
       }
 
       .grid {
-        flex: 1 0 22rem;
+        flex: 1 0 18rem;
         display: flex;
         flex-direction: column;
         justify-content: center;
