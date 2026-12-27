@@ -23,7 +23,7 @@ const STATE_COLORS: Record<PadState, string> = {
   held: "#8fa3c8",
 };
 
-/** How many quarter notes are under the targets */
+/** How many quarter notes are under the targets, at a scroll speed of 1 */
 const VISIBLE_QUARTERS = 4;
 
 /** Where the targets are, in pixels from the top. The names of the drums are above them. */
@@ -47,11 +47,14 @@ export function drawLanes(
   session: BeatSession,
   /** The pad of each lane, from left to right */
   pads: readonly number[],
+  /** 2 is twice as fast, with twice the room between the notes */
+  scrollSpeed: number,
 ) {
   const { position, beat } = session;
   const laneWidth = (width - GUTTER) / pads.length;
   const leftOf = (lane: number) => GUTTER + lane * laneWidth;
-  const stepHeight = (height - TARGET_Y) / (VISIBLE_QUARTERS * beat.stepsPerQuarter);
+  const stepHeight =
+    ((height - TARGET_Y) * scrollSpeed) / (VISIBLE_QUARTERS * beat.stepsPerQuarter);
   const noteHeight = Math.min(LARGEST_NOTE_HEIGHT, stepHeight - NOTE_GAP);
   const yOf = (time: number) => TARGET_Y + (time - position) * stepHeight;
   const from = Math.max(0, Math.floor(position - TARGET_Y / stepHeight));
