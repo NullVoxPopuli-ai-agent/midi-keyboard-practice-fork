@@ -3,7 +3,7 @@ import { module, test } from "qunit";
 import carolOfTheBells from "#app/songs/carol-of-the-bells.mid?url";
 import korobeiniki from "#app/songs/korobeiniki.mid?url";
 import { midiBytes, noteEvents } from "#test-helpers/midi.ts";
-import { parseSong, UnreadableMidiError } from "#utils/song.ts";
+import { parseSong, toBars, toTime, UnreadableMidiError } from "#utils/song.ts";
 
 const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 0.001;
 
@@ -64,6 +64,24 @@ module("Unit | song", function () {
     assert.true(near(starts[0], 0));
     assert.true(near(starts[1], 0.5));
     assert.true(near(starts[2], 1.5));
+  });
+
+  test("times and bars turn into each other", function (assert) {
+    const bars = [
+      { number: 1, start: 0, end: 2 },
+      { number: 2, start: 2, end: 6 },
+    ];
+
+    for (const [time, count] of [
+      [0, 0],
+      [1, 0.5],
+      [2, 1],
+      [5, 1.75],
+      [6, 2],
+    ] as const) {
+      assert.strictEqual(toBars(bars, time), count);
+      assert.strictEqual(toTime(bars, count), time);
+    }
   });
 
   test("bars follow the time signatures", function (assert) {

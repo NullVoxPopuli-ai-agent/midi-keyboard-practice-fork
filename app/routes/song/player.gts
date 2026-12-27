@@ -16,6 +16,7 @@ import VolumeUpSvg from "@material-symbols/svg-600/outlined/volume_up.svg";
 import { modifier } from "ember-modifier";
 import { Button } from "nvp.ui/button";
 import { ButtonGroup } from "nvp.ui/button-group";
+import { RangeSlider } from "nvp.ui/range-slider";
 import { StatusBar } from "nvp.ui/status-bar";
 import { ToggleButton } from "nvp.ui/toggle-button";
 
@@ -25,6 +26,7 @@ import { Piano } from "#components/piano.gts";
 import { RangeInput } from "#components/range-input.gts";
 import { noteName } from "#utils/notes.ts";
 import { describeRange } from "#utils/range.ts";
+import { toTime } from "#utils/song.ts";
 import { formatTime } from "#utils/time.ts";
 
 import { FallingNotes } from "./falling-notes.gts";
@@ -69,8 +71,10 @@ const onSpace = modifier((_: Element, [callback]: [() => void]) => {
     if (event.key !== " " || event.repeat) return;
 
     const usesSpace = isTabbing ? "input, dialog, button" : "input, dialog";
+    // Space does nothing in a slider
+    const isSlider = event.target instanceof HTMLInputElement && event.target.type === "range";
 
-    if (event.target instanceof Element && event.target.closest(usesSpace)) return;
+    if (!isSlider && event.target instanceof Element && event.target.closest(usesSpace)) return;
 
     event.preventDefault();
     callback();
@@ -112,6 +116,17 @@ export class Player extends Component<Signature> {
 
     return { low: Math.min(low, fit?.low ?? low), high: Math.max(high, fit?.high ?? high) };
   }
+
+  get barsBeforeLoop() {
+    return this.session.firstBar - 1;
+  }
+
+  /** The loop starts and ends on a bar line, which is `bars` bars after the start of the song */
+  setLoop = (barsBefore: number, barsUntilEnd: number) => {
+    this.session.setLoop(barsBefore + 1, barsUntilEnd);
+  };
+
+  barLineTime = (bars: number) => formatTime(toTime(this.args.song.bars, bars));
 
   <template>
     <div class="player" {{onSpace this.session.togglePlaying}}>
@@ -209,18 +224,35 @@ export class Player extends Component<Signature> {
       </div>
 
       <div class="progress">
-        <RangeInput
-          class="seek"
-          @label="Position"
-          @value={{this.session.position}}
-          @max={{@song.duration}}
-          @onChange={{this.session.seek}}
-        />
-        <span class="time">
+        {{! Counted in bars and not in seconds, so that the ends of the loop snap to the bar lines }}
+        <RangeSlider
+          class="loop"
+          @label="Loop"
+          @max={{@song.bars.length}}
+          @start={{this.barsBeforeLoop}}
+          @end={{this.session.lastBar}}
+          @startLabel="Loop start"
+          @endLabel="Loop end"
+          @formatValue={{this.barLineTime}}
+          @onChange={{this.setLoop}}
+        >
+          <RangeInput
+            class="seek"
+            @label="Position"
+            @value={{this.session.barPosition}}
+            @max={{@song.bars.length}}
+            @onChange={{this.session.seekBar}}
+            aria-valuetext={{formatTime this.session.position}}
+          />
+        </RangeSlider>
+        <span class="time" data-test-time>
           {{formatTime this.session.position}}
           /
           {{formatTime @song.duration}}, bar
-          {{this.session.currentBar}}
+          {{this.session.currentBar}}{{#if this.session.isLooping}}, repeats bars
+            {{this.session.firstBar}}
+            to
+            {{this.session.lastBar}}{{/if}}
         </span>
       </div>
 
@@ -343,23 +375,57 @@ export class Player extends Component<Signature> {
       }
 
       .progress {
-        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
         margin: 0 1.5rem 0.5rem;
         line-height: 1;
       }
 
+      .loop {
+        --range-slider-track-height: 1.1rem;
+        --range-slider-thumb-height: 1.6rem;
+        --range-slider-thumb-width: 0.6rem;
+        --range-slider-track-color: var(--app-background);
+        --range-slider-range-color: color-mix(in oklab, var(--app-accent-2) 30%, transparent);
+        --range-slider-thumb-color: var(--app-accent-2);
+        --ember-primitives__slider__hit-area: 1.6rem;
+
+        flex: 1;
+        padding-block: 0;
+      }
+
+      /* the time of a loop end, only while the user is at it */
+      .loop :global(.nvp__range-slider__value) {
+        bottom: 100%;
+        padding: 0.1rem 0.4rem;
+        border-radius: 0.25rem;
+        background: var(--app-background);
+        opacity: 0;
+      }
+
+      .loop :global(input:is(:hover, :active, :focus-visible) + * > .nvp__range-slider__value) {
+        opacity: 1;
+      }
+
       .seek {
         --range-color: #087f9c;
+        --range-rest-color: transparent;
+
+        /* the thumb stays inside of the input, so this lets its center reach both ends */
+        position: absolute;
+        top: 50%;
+        left: -0.45rem;
+        width: calc(100% + 0.9rem);
+        transform: translateY(-50%);
       }
 
       .time {
-        position: absolute;
-        inset: 0;
-        display: grid;
-        place-content: center;
+        /* as wide as the longest text, so that the slider keeps its size */
+        min-width: 17rem;
         font-size: 0.8rem;
-        text-shadow: 0 0 3px var(--app-background);
-        pointer-events: none;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
       }
 
       .notes {
