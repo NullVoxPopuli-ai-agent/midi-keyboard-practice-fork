@@ -1,6 +1,8 @@
 import { tracked } from "@glimmer/tracking";
 import { registerDestructor } from "@ember/destroyable";
-import Service from "@ember/service";
+import Service, { service } from "@ember/service";
+
+import type ScreenService from "#services/screen.ts";
 
 export type MidiStatus =
   /** Nothing asked for access yet, or the browser is asking the user */
@@ -26,6 +28,8 @@ const NOTE_ON = 0x90;
  * Keys on the screen use the same `press` and `release`.
  */
 export default class MidiService extends Service {
+  @service declare screen: ScreenService;
+
   @tracked status: MidiStatus = "waiting";
   @tracked deviceNames: readonly string[] = [];
 
@@ -88,6 +92,8 @@ export default class MidiService extends Service {
   }
 
   press = (midi: number, velocity = 0.7) => {
+    this.screen.keepOn();
+
     for (const listener of this.#listeners) listener.press(midi, velocity);
   };
 

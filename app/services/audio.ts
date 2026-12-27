@@ -1,8 +1,10 @@
 import { tracked } from "@glimmer/tracking";
-import Service from "@ember/service";
+import Service, { service } from "@ember/service";
 
 import { readSetting, writeSetting } from "#utils/storage.ts";
 import { Synth, type Voice } from "#utils/synth.ts";
+
+import type ScreenService from "#services/screen.ts";
 
 const isVolume = (value: unknown): value is number =>
   typeof value === "number" && value >= 0 && value <= 1;
@@ -10,6 +12,8 @@ const isVolume = (value: unknown): value is number =>
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 export default class AudioService extends Service {
+  @service declare screen: ScreenService;
+
   @tracked volume = readSetting("volume", 0.8, isVolume);
   @tracked isMuted = false;
 
@@ -25,6 +29,9 @@ export default class AudioService extends Service {
    * until the user clicks something.
    */
   wake() {
+    // the user can also only listen, without pressing keys
+    this.screen.keepOn();
+
     if (!this.#context || !this.#synth) {
       this.#context = new AudioContext({ latencyHint: "interactive" });
       this.#synth = new Synth(this.#context);
