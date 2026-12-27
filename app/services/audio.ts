@@ -5,6 +5,8 @@ import { readSetting, writeSetting } from "#utils/storage.ts";
 import { Synth, type Voice } from "#utils/synth.ts";
 
 import type ScreenService from "#services/screen.ts";
+import type { DrumSound } from "#utils/drum-sounds.ts";
+import type { Drum } from "#utils/drums.ts";
 
 const isVolume = (value: unknown): value is number =>
   typeof value === "number" && value >= 0 && value <= 1;
@@ -23,6 +25,7 @@ export default class AudioService extends Service {
   #context: AudioContext | undefined;
   #synth: Synth | undefined;
   #pressedVoices = new Map<number, Voice>();
+  #openHat: Voice | undefined;
 
   /**
    * The synth starts on first use, because browsers keep audio off
@@ -75,6 +78,26 @@ export default class AudioService extends Service {
     this.#pressedVoices.get(midi)?.stop();
     this.#pressedVoices.delete(midi);
   };
+
+  /** The sound of a pad that the user hits */
+  hitPad = (drum: Drum, velocity: number) => {
+    if (this.playsPressedKeys) this.playDrum(drum, velocity);
+  };
+
+  playDrum = (sound: DrumSound, velocity: number, delay = 0) => {
+    const voice = this.wake().playDrum(sound, velocity, delay);
+
+    // the two hats are one instrument, so closing it ends the open sound
+    if (sound === "closed-hat" || sound === "open-hat") {
+      this.#openHat?.stop(delay);
+      this.#openHat = sound === "open-hat" ? voice : undefined;
+    }
+  };
+
+  /** How many seconds a sound needs to get to the speakers. Wireless headphones can need a lot. */
+  get latency() {
+    return this.#context ? this.#context.outputLatency || this.#context.baseLatency : 0;
+  }
 
   /** Does not start the synth, when nothing played yet */
   stopAll = () => this.#synth?.stopAll();

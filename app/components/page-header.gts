@@ -24,6 +24,7 @@ export class PageHeader extends Component<Signature> {
       <nav class="pages" aria-label="Pages">
         <LinkTo @route="index" class="page">Songs</LinkTo>
         <LinkTo @route="fundamentals" class="page">Fundamentals</LinkTo>
+        <LinkTo @route="drums" class="page">Drums</LinkTo>
       </nav>
 
       <div class="keyboard">

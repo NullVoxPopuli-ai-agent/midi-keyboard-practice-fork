@@ -1,0 +1,90 @@
+import { click, currentURL, findAll, visit, waitUntil } from "@ember/test-helpers";
+import { module, test } from "qunit";
+import { setupApplicationTest } from "ember-qunit";
+
+import { setupController } from "#test-helpers/midi.ts";
+
+const SCORE = "[data-test-score]";
+
+function control(selector: string, text: string) {
+  const match = findAll(selector).find((element) => element.textContent.trim() === text);
+
+  if (!match) throw new Error(`No ${selector}: ${text}`);
+
+  return match;
+}
+
+const litPads = () =>
+  findAll("[data-state='waiting']")
+    .map((pad) => Number(pad.getAttribute("data-pad")))
+    .sort();
+
+const waitForPads = (...pads: number[]) => waitUntil(() => litPads().join() === pads.join());
+
+module("Application | drums", function (hooks) {
+  setupApplicationTest(hooks);
+
+  const controller = setupController(hooks);
+  const hit = async (note: number) => {
+    await controller.press(note);
+    await controller.release(note);
+  };
+
+  test("the beat waits for the right pads", async function (assert) {
+    await visit("/");
+    await click(control("a", "Drums"));
+    assert.strictEqual(currentURL(), "/drums/kick-and-snare");
+
+    await click(control("a", "Rock"));
+    await click(control("button", "Start"));
+    await waitForPads(1, 3);
+
+    await hit(37);
+    assert.dom(SCORE).hasText("0 right, 1 wrong");
+    await hit(36);
+    assert.deepEqual(litPads(), [3]);
+    await hit(38);
+    assert.dom("[data-test-hit='kick'][data-result='on-time']").exists({ count: 1 });
+
+    await waitForPads(3);
+    await hit(38);
+    await waitForPads(2, 3);
+    assert.dom(SCORE).hasText("3 right, 1 wrong");
+
+    await click(control("button", "Stop"));
+    assert.deepEqual(litPads(), []);
+  });
+
+  test("with Keep time, the beat goes on and counts what was missed", async function (assert) {
+    await visit("/drums/four-on-the-floor");
+    await click(control("button", "Keep time"));
+    for (let step = 0; step < 18; step++) await click("[aria-label='Faster']");
+    assert.dom("[data-test-tempo]").hasText("200");
+
+    await click(control("button", "Start"));
+    assert.dom("[data-test-feedback]").hasText("1", "it counts in");
+    await waitUntil(() => document.querySelector("[data-result='missed']"), { timeout: 4000 });
+    assert.deepEqual(litPads(), []);
+  });
+
+  test("other pads can be set by hitting them", async function (assert) {
+    await visit("/drums/kick-and-snare");
+    await hit(50);
+    assert.dom("[role='status'], .page").includesText("You played note 50");
+
+    await click(control("button", "Pads"));
+    await click(control("button", "Set by hitting each pad"));
+    await hit(50);
+    await hit(50);
+    assert.dom("dialog[open]").includesText("That is pad 1 again");
+    for (const note of [51, 52, 53, 54, 55, 56, 57]) await hit(note);
+    assert.dom("dialog[open]").includesText("Saved.");
+
+    // a new page reads what was saved
+    await visit("/drums/rock");
+    await click(control("button", "Start"));
+    await waitForPads(1, 3);
+    await hit(50);
+    assert.deepEqual(litPads(), [3]);
+  });
+});

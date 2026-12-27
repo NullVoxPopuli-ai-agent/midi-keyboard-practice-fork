@@ -12,6 +12,8 @@ Notes fall toward the keys, and playback waits until you press the right ones.
 - **Sheet music**: the button next to Repeat shows it under the keyboard. It follows the song, and also works for your own MIDI files.
 - **Fundamentals**: drills for notes, intervals, chords, scales, arpeggios, and chord progressions.
   They only ask for keys that your controller has. You can also do most of them by ear.
+- **Drums**: beats for the 8 pads of your controller. The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.
+  The pads are expected to send the notes 36 to 43. If yours do not, hit each pad once in Pads.
 - **Screen**: it stays on while you play, until 10 minutes after the last note.
 - **Range**: press the first and the last key of your controller once.
   Each song, track, and part then shows if it fits on those keys.
@@ -29,6 +31,8 @@ Without a controller, you can click the keys on the screen.
 - `app/utils/synth`: the piano sound, made with Web Audio.
 - `app/utils/theory`: how intervals, chords, and scales are built, and how their notes are written.
 - `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.
+- `app/utils/beat-engine`: compares the pads that you hit with a beat. Like the practice engine, it has no clock and no sound.
+- `app/routes/drums/beat/beats`: the beats, written as text.
 - `app/routes/song/session`: connects these to the screen, the clock, and the controller.
 
 `node scripts/build-carol-of-the-bells.mjs` and `node scripts/build-korobeiniki.mjs` write the built-in songs.
