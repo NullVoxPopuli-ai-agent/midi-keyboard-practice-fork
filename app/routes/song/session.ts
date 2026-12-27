@@ -315,8 +315,16 @@ export class PracticeSession {
   };
 
   #release = (midi: number) => {
-    this.#services.audio.releaseKey(midi);
+    const { audio, midi: controllers } = this.#services;
+
+    audio.releaseKey(midi);
     this.#held.delete(midi);
+
+    // a mouse can hold only one key on the screen, so without a controller each click counts
+    if (!controllers.isConnected || !this.#currentEngine?.release(midi)) return;
+
+    this.hits--;
+    this.#updateWaiting();
   };
 
   keyState = (midi: number): KeyState | undefined =>

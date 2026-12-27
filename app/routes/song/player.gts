@@ -171,7 +171,7 @@ export class Player extends Component<Signature> {
             />
             Wait for my keys
           </label>
-          <span class="score">
+          <span class="score" data-test-score>
             {{this.session.hits}}
             right,
             {{this.session.mistakes}}

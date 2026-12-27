@@ -60,6 +60,33 @@ module("Application | practice", function (hooks) {
     assert.dom(NEXT).hasNoText();
   });
 
+  test("a chord waits until all keys are down together", async function (assert) {
+    const events = [60, 64, 67].map((midi) => noteEvents(midi, 0));
+    const ons = events.flatMap((pair) => pair.slice(0, 1));
+    const offs = events.flatMap((pair) => pair.slice(1));
+    const bytes = midiBytes([[...ons, ...noteEvents(48), ...offs]]);
+    const file = new File([bytes], "Chord.mid");
+
+    await visit("/");
+    await triggerEvent("input[type='file']", "change", { files: [file] });
+    await waitUntil(() => findAll("main a").some((link) => link.textContent.includes("Chord")));
+    await click(findAll("main a").find((link) => link.textContent.trim() === "Chord") ?? "none");
+    await click(button("Play"));
+    await waitFor(`${NEXT} strong`);
+
+    for (const key of [48, 60, 64, 67]) {
+      await controller.press(key);
+      await controller.release(key);
+    }
+
+    assert.dom("[data-state='waiting']").exists({ count: 4 }, "one key at a time is no chord");
+    assert.dom("[data-test-score]").includesText("0 right");
+
+    for (const key of [48, 60, 64, 67]) await controller.press(key);
+    assert.dom(NEXT).hasNoText("playback goes on");
+    assert.dom("[data-test-score]").includesText("4 right");
+  });
+
   test("the keys on the screen work like the controller", async function (assert) {
     await visit("/songs/carol-of-the-bells");
     await click(button("Play"));

@@ -6,7 +6,7 @@ const CHORD_SECONDS = 0.03;
 /** How long before its time a key can be pressed, in real seconds */
 const EARLY_SECONDS = 0.3;
 
-/** Playback stops at a gate until each of its keys was pressed */
+/** Playback stops at a gate until all of its keys are down together */
 export interface Gate {
   time: number;
   keys: ReadonlySet<number>;
@@ -77,7 +77,7 @@ function byStart(a: Note, b: Note) {
 }
 
 /**
- * Moves through a plan, and stops at each gate until its keys were pressed.
+ * Moves through a plan, and stops at each gate until its keys are down together.
  *
  * It has no clock and makes no sound: the caller says how much time passed,
  * and plays the events that come back.
@@ -91,6 +91,7 @@ export class PracticeEngine {
   #position: number;
   #nextGate = 0;
   #nextEvent = 0;
+  /** The keys of the next gate that are down, and that went down for this gate */
   #pressed = new Set<number>();
 
   constructor(plan: Plan, position = plan.start) {
@@ -160,6 +161,14 @@ export class PracticeEngine {
     }
 
     return "hit";
+  }
+
+  /**
+   * A key that goes up before the rest of the chord is down does not count.
+   * Returns if that happened.
+   */
+  release(key: number) {
+    return this.#pressed.delete(key);
   }
 }
 
