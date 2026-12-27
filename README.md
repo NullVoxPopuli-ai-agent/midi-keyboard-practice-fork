@@ -18,8 +18,10 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.
   There are basic beats, metal beats, and beats in 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8. The challenge plays random rhythms in random time signatures, at one tempo.
   The pads are expected to send the notes 36 to 43. If yours do not, hit each pad once in Pads. The order of the lanes can be changed there too.
+- **Keep time**: a song can wait for your keys, go on without you, or play for you to listen. When it goes on, it counts in for one bar, and the metronome can be turned off.
 - **Score**: songs and drums have a score from 0 to 100%, for the whole run and for the last 16, 24, and 32 measures. Repeated measures count each time.
   A step is perfect (100%) within 30 ms, great (80%) within 50 ms, and good (50%) within 120 ms. Notes at the same time are one step, and the least exact one decides.
+  In a song, only the tracks that you practice count.
   A missed step and a wrong note are 0%.
   When playback waits for you, the time that it had to wait is how late you are. More than 120 ms early or late is OK (20%).
   The first note starts the music, so it is always perfect.
@@ -43,6 +45,7 @@ Without a controller, you can click the keys on the screen.
 - `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.
 - `app/utils/beat-engine`: compares the pads that you hit with a beat. Like the practice engine, it has no clock and no sound.
 - `app/routes/drums/beat/beats`: the beats, written as text. `challenge`, next to it, makes the random ones.
+- `app/routes/song/time-judge`: compares the keys that you press with a song that does not wait, also across repeats.
 - `app/routes/song/session`: connects these to the screen, the clock, and the controller.
 
 `node scripts/build-carol-of-the-bells.mjs` and `node scripts/build-korobeiniki.mjs` write the built-in songs.

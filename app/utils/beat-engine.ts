@@ -11,9 +11,10 @@ const EARLY_SECONDS = 0.3;
  */
 const TOGETHER_SECONDS = 0.12;
 
-export interface Hit {
+/** Other instruments than drums can use the engine too, with `Pad` for what they hit */
+export interface Hit<Pad = Drum> {
   step: number;
-  drum: Drum;
+  drum: Pad;
 }
 
 export type HitResult = "on-time" | "early" | "late" | "missed";
@@ -25,15 +26,15 @@ export type HitResult = "on-time" | "early" | "late" | "missed";
 export type StrikeResult = Exclude<HitResult, "missed"> | "wrong" | "ignored";
 
 /** One time that a hit comes up */
-export interface Target {
-  hit: Hit;
+export interface Target<Pad = Drum> {
+  hit: Hit<Pad>;
   /** In steps. It goes on when the beat repeats, so it can be bigger than the beat. */
   time: number;
 }
 
-export interface BeatOptions {
+export interface BeatOptions<Pad = Drum> {
   /** Sorted by step, and not empty */
-  hits: readonly Hit[];
+  hits: readonly Hit<Pad>[];
   /** How many steps the beat has, before it repeats */
   length: number;
   /** Stops at each hit until the user plays it. If not, the beat goes on and hits can be missed. */
@@ -43,19 +44,19 @@ export interface BeatOptions {
   stepsPerSecond: number;
   /** In steps. Below 0 is before the beat starts, to count in. */
   position?: number;
-  onResult: (target: Target, result: HitResult) => void;
+  onResult: (target: Target<Pad>, result: HitResult) => void;
   /**
    * All drums of a step are done. `offset` is how many real seconds the least exact one was
    * after its time, or how long the beat waited. There is none if the step was missed.
    */
   onStep?: (time: number, offset: number | undefined) => void;
   /** The drums of a step were not hit together. If the beat waits, all have to be hit again. */
-  onSplit?: (drums: Drum[]) => void;
+  onSplit?: (drums: Pad[]) => void;
 }
 
 /** The drums of one step, when the beat goes on */
-interface Step {
-  drums: Drum[];
+interface Step<Pad> {
+  drums: Pad[];
   /** One for each drum that is done */
   offsets: (number | undefined)[];
 }
@@ -65,35 +66,37 @@ interface Step {
  *
  * It has no clock and makes no sound: the caller says how much time passed.
  */
-export class BeatEngine {
+export class BeatEngine<Pad = Drum> {
   stepsPerSecond: number;
   position: number;
 
-  #options: BeatOptions;
+  #options: BeatOptions<Pad>;
   /** Counts all hits, also those of the repeats */
   #next = 0;
   /** The hits that the user can play now */
-  #open: Target[] = [];
+  #open: Target<Pad>[] = [];
   /** Real seconds since the start, which also pass when the beat waits */
   #clock = 0;
   /** When each drum of the step was hit, while the beat waits for the other ones */
-  #struck = new Map<Drum, number>();
+  #struck = new Map<Pad, number>();
   /** How many real seconds the beat waited for the open step */
   #waited = 0;
   readonly #start: number;
   /** By time. Only used when the beat goes on. */
-  #steps = new Map<number, Step>();
+  #steps = new Map<number, Step<Pad>>();
 
-  constructor(options: BeatOptions) {
+  constructor(options: BeatOptions<Pad>) {
     this.#options = options;
     this.stepsPerSecond = options.stepsPerSecond;
     this.position = options.position ?? 0;
     this.#start = this.position;
+    // it can also start in the middle, and then the hits before that do not count
+    while (this.#targetAt(this.#next).time < this.position - 0.001) this.#next++;
     this.#openTargets();
   }
 
   /** The drums that the beat waits for right now */
-  get waitingFor(): Drum[] {
+  get waitingFor(): Pad[] {
     if (!this.#options.waits) return [];
 
     return this.#open
@@ -133,9 +136,9 @@ export class BeatEngine {
   }
 
   /** `latency` is how many seconds the user hears the beat after its time */
-  strike(drum: Drum, latency = 0): StrikeResult {
+  strike(drum: Pad, latency = 0): StrikeResult {
     const { waits, onResult } = this.#options;
-    const secondsAfter = ({ time }: Target) =>
+    const secondsAfter = ({ time }: Target<Pad>) =>
       (this.position - time) / this.stepsPerSecond - latency;
 
     if (waits && this.#open[0] && secondsAfter(this.#open[0]) < -EARLY_SECONDS) return "ignored";
@@ -184,7 +187,7 @@ export class BeatEngine {
   }
 
   /** Like `#finishStep`, for a beat that goes on */
-  #finishDrum({ time }: Target, offset: number | undefined) {
+  #finishDrum({ time }: Target<Pad>, offset: number | undefined) {
     const step = this.#steps.get(time);
 
     if (!step) return;
@@ -249,13 +252,13 @@ export class BeatEngine {
 
     if (this.#options.waits) return;
 
-    const step = this.#steps.get(target.time) ?? { drums: [], offsets: [] };
+    const step: Step<Pad> = this.#steps.get(target.time) ?? { drums: [], offsets: [] };
 
     step.drums.push(target.hit.drum);
     this.#steps.set(target.time, step);
   }
 
-  #targetAt(index: number): Target {
+  #targetAt(index: number): Target<Pad> {
     const { hits, length } = this.#options;
     const hit = hits[index % hits.length];
 

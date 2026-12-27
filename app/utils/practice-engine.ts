@@ -132,8 +132,13 @@ export class PracticeEngine {
     return [...gate.keys].filter((key) => !this.#pressed.has(key));
   }
 
-  /** Moves forward by real seconds, and returns the notes to play */
-  advance(seconds: number): DueEvent[] {
+  /**
+   * Moves forward by real seconds, and returns the notes to play.
+   *
+   * With `lookahead`, notes come that many real seconds before their time, so that they
+   * sound exactly on it. That needs a plan with no gates, because nobody knows when a gate opens.
+   */
+  advance(seconds: number, lookahead = 0): DueEvent[] {
     const from = this.#position;
     const target = Math.min(from + seconds * this.speed, this.plan.end);
     const gate = this.plan.gates[this.#nextGate];
@@ -143,16 +148,18 @@ export class PracticeEngine {
 
     if (isHeld) this.#waited += seconds - (this.#position - from) / this.speed;
 
+    const until = this.#position + lookahead * this.speed;
+    const zero = lookahead > 0 ? this.#position : from;
     const due: DueEvent[] = [];
 
     for (;;) {
       const event = this.plan.events[this.#nextEvent];
 
-      if (!event || event.time > this.#position) break;
+      if (!event || event.time > until) break;
       // the other notes at a gate sound together with the key press
       if (isHeld && event.type === "start" && event.time >= gate.time) break;
 
-      due.push({ ...event, delay: Math.max(0, (event.time - from) / this.speed) });
+      due.push({ ...event, delay: Math.max(0, (event.time - zero) / this.speed) });
       this.#nextEvent++;
     }
 

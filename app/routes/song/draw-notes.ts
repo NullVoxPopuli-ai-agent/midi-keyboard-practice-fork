@@ -6,7 +6,7 @@ import { CANVAS_COLORS, trackColor } from "./colors.ts";
 import type { Bar, Note } from "#utils/song.ts";
 
 /** How many seconds of the song are on the screen */
-const VISIBLE_SECONDS = 4;
+export const VISIBLE_SECONDS = 4;
 
 /** How strong the inside of a note is, when the user does not play it */
 const WEAK_FILL = 0.18;

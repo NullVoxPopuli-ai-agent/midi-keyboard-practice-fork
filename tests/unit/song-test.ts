@@ -3,7 +3,7 @@ import { module, test } from "qunit";
 import carolOfTheBells from "#app/songs/carol-of-the-bells.mid?url";
 import korobeiniki from "#app/songs/korobeiniki.mid?url";
 import { midiBytes, noteEvents } from "#test-helpers/midi.ts";
-import { parseSong, toBars, toTime, UnreadableMidiError } from "#utils/song.ts";
+import { clicksOf, parseSong, toBars, toTime, UnreadableMidiError } from "#utils/song.ts";
 
 const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 0.001;
 
@@ -64,6 +64,18 @@ module("Unit | song", function () {
     assert.true(near(starts[0], 0));
     assert.true(near(starts[1], 0.5));
     assert.true(near(starts[2], 1.5));
+  });
+
+  test("the metronome clicks on the beats, also before the bar", function (assert) {
+    const bar = { number: 2, start: 2, end: 4 };
+    const clicks = (beats: number, unit: number, from: number, until: number) =>
+      clicksOf(bar, { beats, unit, sharps: undefined }, from, until).map(
+        ({ time, count }) => `${time}: ${count}`,
+      );
+
+    assert.deepEqual(clicks(4, 4, 2, 4), ["2: 1", "2.5: 2", "3: 3", "3.5: 4"]);
+    assert.deepEqual(clicks(4, 4, 0.8, 2.8), ["1: 3", "1.5: 4", "2: 1", "2.5: 2"]);
+    assert.deepEqual(clicks(6, 8, 2, 4), ["2: 1", "3: 2"], "two beats of three notes");
   });
 
   test("times and bars turn into each other", function (assert) {
