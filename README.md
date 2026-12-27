@@ -9,6 +9,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   Then choose the bars, or one of the named parts of the song.
 - **Fundamentals**: drills for notes, intervals, chords, scales, arpeggios, and chord progressions.
   They only ask for keys that your controller has. You can also do most of them by ear.
+- **Screen**: it stays on while you play, until 10 minutes after the last note.
 - **Range**: press the first and the last key of your controller once.
   Each song, track, and part then shows if it fits on those keys.
   When a note to practice has no key on your controller, the app plays it and does not wait for it.
@@ -27,7 +28,7 @@ Without a controller, you can click the keys on the screen.
 - `app/routes/song/session`: connects these to the screen, the clock, and the controller.
 
 `node scripts/build-carol-of-the-bells.mjs` and `node scripts/build-korobeiniki.mjs` write the built-in songs.
-Its notes are from the 1916 score by Mykola Leontovych, which is in the public domain.
+The notes of "Carol of the Bells" are from the 1916 score by Mykola Leontovych, which is in the public domain.
 
 ## Getting Started
 
