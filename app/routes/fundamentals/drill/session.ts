@@ -19,6 +19,7 @@ const NEXT_QUESTION_MS = 700;
 const MISTAKES_BEFORE_HELP = 3;
 
 const RANDOM_KEY = "random-fundamentals";
+const RANDOM_IN_DRILL_KEY = "random-in-drill";
 const isBoolean = (value: unknown) => typeof value === "boolean";
 
 const SECONDS_PER_STEP = 0.4;
@@ -181,9 +182,9 @@ class Progress {
 }
 
 /**
- * Asks a question, waits for the right keys, and asks the next one.
+ * Asks a question, waits for the right keys, and asks it again until the user skips it.
  *
- * The questions are from one drill, or when the user wants random ones, from all drills.
+ * When the user wants random questions, it goes on to another one from this drill, or from all.
  */
 export class DrillSession {
   /** The drill of this page */
@@ -193,7 +194,10 @@ export class DrillSession {
   /** The names of the kinds of questions that are on */
   items: Set<string>;
 
+  /** Goes on to a random question from all drills */
   @tracked isRandom = readSetting(RANDOM_KEY, false, isBoolean);
+  /** Goes on to a random question from this drill */
+  @tracked isRandomInDrill = readSetting(RANDOM_IN_DRILL_KEY, false, isBoolean);
   @tracked hasExtra = false;
   @tracked rootPitch: number | undefined;
   @tracked showsKeys = false;
@@ -205,6 +209,9 @@ export class DrillSession {
 
   /** A new value asks a new question */
   @tracked private turn = 0;
+
+  /** The question to ask again in this turn */
+  #repeated: { drill: Drill; question: Question } | undefined;
 
   #lastTitle = "";
   #held = trackedMap<number, "hit" | "wrong">();
@@ -249,6 +256,11 @@ export class DrillSession {
       .filter(({ kinds }) => kinds.length > 0);
   }
 
+  /** The same question comes again until the user skips it */
+  get isRepeating() {
+    return !this.isRandom && !this.isRandomInDrill;
+  }
+
   /** The drill of the question */
   get drill() {
     return this.progress?.drill ?? this.#own;
@@ -262,6 +274,13 @@ export class DrillSession {
   get progress() {
     void this.turn;
 
+    const { keyboard } = this.#services;
+    const repeated = this.#repeated;
+
+    if (repeated && isPlayable(repeated.question, keyboard.range)) {
+      return new Progress(repeated.drill, repeated.question, keyboard);
+    }
+
     const from = pick(this.questions);
     let question = pick(pick(from?.kinds));
 
@@ -274,7 +293,7 @@ export class DrillSession {
 
     this.#lastTitle = question.title;
 
-    return new Progress(from.drill, question, this.#services.keyboard);
+    return new Progress(from.drill, question, keyboard);
   }
 
   get question() {
@@ -346,6 +365,11 @@ export class DrillSession {
     this.next();
   };
 
+  toggleRandomInDrill = () => {
+    this.isRandomInDrill = !this.isRandomInDrill;
+    writeSetting(RANDOM_IN_DRILL_KEY, this.isRandomInDrill);
+  };
+
   /** Goes back to the questions of one drill */
   stopRandom = () => {
     if (this.isRandom) this.toggleRandom();
@@ -380,14 +404,25 @@ export class DrillSession {
 
   /* Questions -------------------------------------------------------------- */
 
-  next = () => {
+  /** Another question */
+  next = () => this.#ask(undefined);
+
+  #goOn = () => {
+    const { progress } = this;
+
+    if (this.isRepeating && progress) this.#ask(progress);
+    else this.next();
+  };
+
+  #ask(repeated: Progress | undefined) {
     clearTimeout(this.#timer);
     this.#timer = undefined;
     this.#services.audio.stopAll();
+    this.#repeated = repeated && { drill: repeated.drill, question: repeated.question };
     this.turn++;
 
     if (this.isByEar && this.drill.isByEar) this.hear();
-  };
+  }
 
   /** Plays the answer */
   hear = () => {
@@ -420,7 +455,7 @@ export class DrillSession {
 
     this.answered++;
     if (progress.mistakes === 0) this.answeredWithoutMistake++;
-    this.#timer = setTimeout(this.next, NEXT_QUESTION_MS);
+    this.#timer = setTimeout(this.#goOn, NEXT_QUESTION_MS);
   };
 
   #release = (midi: number) => {

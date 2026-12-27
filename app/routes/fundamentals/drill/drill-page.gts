@@ -142,6 +142,15 @@ export class DrillPage extends Component<Signature> {
 
           {{#unless this.session.isRandom}}
             <label>
+              <input
+                type="checkbox"
+                checked={{this.session.isRandomInDrill}}
+                {{on "change" this.session.toggleRandomInDrill}}
+              />
+              Random from this drill
+            </label>
+
+            <label>
               {{if (eq @drill.id "notes") "Note" "Root"}}
               <select {{on "change" this.chooseRoot}}>
                 <option value="">Any</option>
@@ -232,7 +241,7 @@ export class DrillPage extends Component<Signature> {
             {{this.session.answeredWithoutMistake}}
             of
             {{this.session.answered}}
-            without a mistake
+            without a mistake{{if this.session.isRepeating ". Repeats until you skip it."}}
           </p>
         {{else}}
           <StatusBar @variant="error">

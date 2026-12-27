@@ -48,6 +48,7 @@ module("Application | fundamentals", function (hooks) {
     await click(control("a", "Chords"));
     assert.strictEqual(currentURL(), "/fundamentals/chords");
 
+    await click(checkbox("Random from this drill"));
     await click(checkbox("Show the keys"));
 
     const title = document.querySelector(TITLE)?.textContent;
@@ -67,6 +68,31 @@ module("Application | fundamentals", function (hooks) {
 
     await waitUntil(() => document.querySelector(TITLE)?.textContent !== title);
     assert.strictEqual(litKeys().length, 3, "there is a new question");
+  });
+
+  test("an exercise repeats until it is skipped", async function (assert) {
+    await visit("/fundamentals/chords");
+    await click(checkbox("Show the keys"));
+
+    const title = find(TITLE)?.textContent.trim() ?? "";
+    const keys = litKeys();
+
+    for (let answered = 1; answered <= 3; answered++) {
+      for (const key of keys) await controller.press(key);
+      assert.dom("main").includesText(`${answered} of ${answered} without a mistake`);
+      for (const key of keys) await controller.release(key);
+
+      await waitUntil(() => litKeys().length === 3);
+      assert.dom(TITLE).hasText(title);
+      assert.deepEqual(litKeys(), keys, "the same keys again");
+    }
+
+    await click(control("button", "Skip"));
+    assert.notStrictEqual(find(TITLE)?.textContent.trim(), title);
+
+    await click(checkbox("Random from this drill"));
+    await visit("/fundamentals/scales");
+    assert.dom(checkbox("Random from this drill")).isChecked("it is remembered");
   });
 
   test("the root is marked in every octave", async function (assert) {
