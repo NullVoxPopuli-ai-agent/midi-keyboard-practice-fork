@@ -11,9 +11,12 @@ import { type Drill, DRILLS, isPlayable, type Question, questionsFor } from "./d
 import type AudioService from "#services/audio.ts";
 import type KeyboardService from "#services/keyboard.ts";
 import type MidiService from "#services/midi.ts";
+import type { Voice } from "#utils/synth.ts";
 
-/** Long enough to hear the last note, before the next question */
-const NEXT_QUESTION_MS = 700;
+/** Long enough to see that the last question is done */
+const NEXT_QUESTION_MS = 250;
+/** By ear, there is also a title to read, and the next question makes a sound */
+const NEXT_QUESTION_BY_EAR_MS = 700;
 
 /** After this many wrong keys, the right ones light up */
 const MISTAKES_BEFORE_HELP = 3;
@@ -44,6 +47,8 @@ interface WrongChord {
 /** How far the user is in one question */
 class Progress {
   readonly drill: Drill;
+  /** The user already played this question, and plays it again */
+  readonly isRepeat: boolean;
   readonly #keyboard: KeyboardService;
 
   @tracked question: Question;
@@ -61,8 +66,9 @@ class Progress {
   #isCounted = false;
   #isRejected = false;
 
-  constructor(drill: Drill, question: Question, keyboard: KeyboardService) {
+  constructor(drill: Drill, question: Question, keyboard: KeyboardService, isRepeat = false) {
     this.drill = drill;
+    this.isRepeat = isRepeat;
     this.question = question;
     this.#keyboard = keyboard;
   }
@@ -215,6 +221,8 @@ export class DrillSession {
 
   #lastTitle = "";
   #held = trackedMap<number, "hit" | "wrong">();
+  /** The sounds of the answer, when the user listens to it */
+  #answer: Voice[] = [];
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(parent: object, drill: Drill, services: Services) {
@@ -278,7 +286,7 @@ export class DrillSession {
     const repeated = this.#repeated;
 
     if (repeated && isPlayable(repeated.question, keyboard.range)) {
-      return new Progress(repeated.drill, repeated.question, keyboard);
+      return new Progress(repeated.drill, repeated.question, keyboard, true);
     }
 
     const from = pick(this.questions);
@@ -300,9 +308,11 @@ export class DrillSession {
     return this.progress?.question;
   }
 
-  /** By ear, the title is the answer, so it shows only at the end */
+  /** By ear, the title is the answer, so it shows only when the user found it */
   get isTitleHidden() {
-    return this.isByEar && this.drill.isByEar && !this.progress?.isDone;
+    const { progress } = this;
+
+    return this.isByEar && this.drill.isByEar && !progress?.isDone && !progress?.isRepeat;
   }
 
   /** False when the user has to find the root by ear */
@@ -405,23 +415,26 @@ export class DrillSession {
   /* Questions -------------------------------------------------------------- */
 
   /** Another question */
-  next = () => this.#ask(undefined);
-
-  #goOn = () => {
-    const { progress } = this;
-
-    if (this.isRepeating && progress) this.#ask(progress);
-    else this.next();
-  };
-
-  #ask(repeated: Progress | undefined) {
+  next = () => {
     clearTimeout(this.#timer);
     this.#timer = undefined;
-    this.#services.audio.stopAll();
-    this.#repeated = repeated && { drill: repeated.drill, question: repeated.question };
+    this.#stopAnswer();
+    this.#repeated = undefined;
     this.turn++;
 
     if (this.isByEar && this.drill.isByEar) this.hear();
+  };
+
+  /** Starts at once, so that the user can play it again and again without a break */
+  #repeat({ drill, question }: Progress) {
+    this.#repeated = { drill, question };
+    this.turn++;
+  }
+
+  /** Not all sounds, because the user can still hold the last key */
+  #stopAnswer() {
+    for (const voice of this.#answer) voice.stop();
+    this.#answer = [];
   }
 
   /** Plays the answer */
@@ -431,13 +444,16 @@ export class DrillSession {
     const isChords = steps.length > 1 && steps.some((step) => step.keys.length > 1);
     const seconds = isChords || steps.length === 1 ? SECONDS_PER_CHORD : SECONDS_PER_STEP;
 
-    audio.stopAll();
+    this.#stopAnswer();
 
     const synth = audio.wake();
 
     steps.forEach((step, index) => {
       for (const key of step.keys) {
-        synth.play(key, 0.6, index * seconds).stop((index + 1) * seconds);
+        const voice = synth.play(key, 0.6, index * seconds);
+
+        voice.stop((index + 1) * seconds);
+        this.#answer.push(voice);
       }
     });
   };
@@ -455,7 +471,14 @@ export class DrillSession {
 
     this.answered++;
     if (progress.mistakes === 0) this.answeredWithoutMistake++;
-    this.#timer = setTimeout(this.#goOn, NEXT_QUESTION_MS);
+
+    if (this.isRepeating) {
+      this.#repeat(progress);
+    } else {
+      const isByEar = this.isByEar && this.drill.isByEar;
+
+      this.#timer = setTimeout(this.next, isByEar ? NEXT_QUESTION_BY_EAR_MS : NEXT_QUESTION_MS);
+    }
   };
 
   #release = (midi: number) => {
