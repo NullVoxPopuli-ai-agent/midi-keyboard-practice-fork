@@ -80,9 +80,10 @@ module("Application | fundamentals", function (hooks) {
     for (let answered = 1; answered <= 3; answered++) {
       for (const key of keys) await controller.press(key);
       assert.dom("main").includesText(`${answered} of ${answered} without a mistake`);
+      assert.deepEqual(litKeys(), [], "the keys are still down");
       for (const key of keys) await controller.release(key);
 
-      await waitUntil(() => litKeys().length === 3);
+      // no waiting: the next round is there at once
       assert.dom(TITLE).hasText(title);
       assert.deepEqual(litKeys(), keys, "the same keys again");
     }
@@ -93,6 +94,45 @@ module("Application | fundamentals", function (hooks) {
     await click(checkbox("Random from this drill"));
     await visit("/fundamentals/scales");
     assert.dom(checkbox("Random from this drill")).isChecked("it is remembered");
+  });
+
+  test("a scale repeats without a break, but its last key has to be pressed again", async function (assert) {
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    await click(checkbox("Show the keys"));
+
+    const [root = 0] = litKeys();
+    const up = [0, 2, 4, 5, 7, 9, 11, 12].map((keys) => root + keys);
+    const scale = [...up, ...up.slice(0, -1).toReversed()];
+
+    for (const key of scale.slice(0, -1)) {
+      await controller.press(key);
+      await controller.release(key);
+    }
+
+    await controller.press(root);
+    assert.dom("main").includesText("1 of 1 without a mistake");
+    assert.dom("li[data-past]").doesNotExist("the held key is not the first one of the next round");
+
+    await controller.release(root);
+
+    for (const key of scale) {
+      await controller.press(key);
+      await controller.release(key);
+    }
+
+    assert.dom("main").includesText("2 of 2 without a mistake");
+  });
+
+  test("by ear, the name stays when the exercise repeats", async function (assert) {
+    await visit("/fundamentals/chords");
+    await fillIn("select", "0");
+    await click(checkbox("By ear"));
+    await click(checkbox("Show the keys"));
+    assert.dom(TITLE).hasText(/^\s*Lowest note/);
+
+    for (const key of litKeys()) await controller.press(key);
+    assert.dom(TITLE).hasText(/^\s*C (major|minor)\s*$/);
   });
 
   test("the root is marked in every octave", async function (assert) {
