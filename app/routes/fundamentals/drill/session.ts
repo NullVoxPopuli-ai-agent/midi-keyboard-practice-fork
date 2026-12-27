@@ -254,11 +254,16 @@ export class DrillSession {
     return this.isByEar && !this.progress?.isDone;
   }
 
-  /** The pitch class of the root in the current step, unless the user has to find it by ear */
+  /** False when the user has to find the root by ear */
+  get isRootShown() {
+    return !(this.isTitleHidden && this.hasExtra && this.drill.hidesRoot);
+  }
+
+  /** The pitch class of the root in the current step */
   get root() {
     const { progress } = this;
 
-    if (!progress || (this.isTitleHidden && this.hasExtra && this.drill.hidesRoot)) return;
+    if (!progress || !this.isRootShown) return;
 
     const { steps } = progress.question;
 

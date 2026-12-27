@@ -4,6 +4,8 @@
  * The same key can have two names. The third of C minor is E♭, and not D♯,
  * so a tone knows how many letters it is away from its root, not only how many keys.
  */
+import type { Pitch } from "./notation.ts";
+
 export interface Tone {
   /** How many letters above the root: 2 for a third */
   letters: number;
@@ -22,6 +24,8 @@ export interface Scale {
   up: readonly Tone[];
   /** Only when the way down is different */
   down?: readonly Tone[];
+  /** How many more sharps its key signature has than the major key. Without it, there is none. */
+  signature?: number;
 }
 
 const LETTERS = ["C", "D", "E", "F", "G", "A", "B"] as const;
@@ -58,13 +62,38 @@ export function toneName(root: Root, tone: Tone) {
   return `${LETTERS[letter] ?? ""}${accidentalSign(accidental)}`;
 }
 
+/** How a tone above a root is written on a staff */
+export function pitchAt(root: Root, rootMidi: number, tone: Tone): Pitch {
+  const { letter, accidental } = spell(root, tone);
+  const midi = rootMidi + tone.keys;
+
+  return {
+    midi,
+    letter: (LETTERS[letter] ?? "").toLowerCase(),
+    accidental,
+    // the octave belongs to the letter, so B♯3 is the same key as C4
+    octave: (midi - accidental - keysOf(letter)) / 12 - 1,
+  };
+}
+
 /** "E♭4", for the key of the root and a tone above it */
 export function toneNameAt(root: Root, rootMidi: number, tone: Tone) {
-  const { letter, accidental } = spell(root, tone);
-  // the octave belongs to the letter, so B♯3 is the same key as C4
-  const octave = (rootMidi + tone.keys - accidental - keysOf(letter)) / 12 - 1;
+  return `${toneName(root, tone)}${pitchAt(root, rootMidi, tone).octave}`;
+}
 
-  return `${LETTERS[letter] ?? ""}${accidentalSign(accidental)}${octave}`;
+/** How many sharps the major key of each letter has, from C to B. Below 0 are flats. */
+const LETTER_SHARPS = [0, 2, 4, -1, 1, 3, 5] as const;
+
+/**
+ * The key signature: how many sharps, or below 0 how many flats.
+ *
+ * The offset is the difference to the major key: -3 for minor.
+ */
+export function sharpsOf({ letter, accidental }: Root, offset = 0) {
+  const sharps = (LETTER_SHARPS[letter] ?? 0) + accidental * 7 + offset;
+
+  // nobody writes more than seven, so then each note has its own sign
+  return Math.abs(sharps) <= 7 ? sharps : 0;
 }
 
 /** The names of a key: one for a white key, a sharp and a flat for a black key */
@@ -143,15 +172,20 @@ export const SEVENTH_CHORDS: readonly Formula[] = [
 const NATURAL_MINOR = sevenNotes(0, 2, 3, 5, 7, 8, 10);
 
 export const SCALES: readonly Scale[] = [
-  { name: "Major", up: sevenNotes(0, 2, 4, 5, 7, 9, 11) },
-  { name: "Natural minor", up: NATURAL_MINOR },
-  { name: "Harmonic minor", up: sevenNotes(0, 2, 3, 5, 7, 8, 11) },
-  { name: "Melodic minor", up: sevenNotes(0, 2, 3, 5, 7, 9, 11), down: NATURAL_MINOR },
-  { name: "Major pentatonic", up: tones([0, 0], [1, 2], [2, 4], [4, 7], [5, 9]) },
-  { name: "Minor pentatonic", up: tones([0, 0], [2, 3], [3, 5], [4, 7], [6, 10]) },
-  { name: "Blues", up: tones([0, 0], [2, 3], [3, 5], [4, 6], [4, 7], [6, 10]) },
-  { name: "Dorian", up: sevenNotes(0, 2, 3, 5, 7, 9, 10) },
-  { name: "Mixolydian", up: sevenNotes(0, 2, 4, 5, 7, 9, 10) },
+  { name: "Major", signature: 0, up: sevenNotes(0, 2, 4, 5, 7, 9, 11) },
+  { name: "Natural minor", signature: -3, up: NATURAL_MINOR },
+  { name: "Harmonic minor", signature: -3, up: sevenNotes(0, 2, 3, 5, 7, 8, 11) },
+  {
+    name: "Melodic minor",
+    signature: -3,
+    up: sevenNotes(0, 2, 3, 5, 7, 9, 11),
+    down: NATURAL_MINOR,
+  },
+  { name: "Major pentatonic", signature: 0, up: tones([0, 0], [1, 2], [2, 4], [4, 7], [5, 9]) },
+  { name: "Minor pentatonic", signature: -3, up: tones([0, 0], [2, 3], [3, 5], [4, 7], [6, 10]) },
+  { name: "Blues", signature: -3, up: tones([0, 0], [2, 3], [3, 5], [4, 6], [4, 7], [6, 10]) },
+  { name: "Dorian", signature: -2, up: sevenNotes(0, 2, 3, 5, 7, 9, 10) },
+  { name: "Mixolydian", signature: -1, up: sevenNotes(0, 2, 4, 5, 7, 9, 10) },
   {
     name: "Chromatic",
     up: tones(

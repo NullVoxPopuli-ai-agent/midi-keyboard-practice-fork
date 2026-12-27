@@ -1,7 +1,7 @@
 import { module, test } from "qunit";
 
-import { barsInLine, toLines, xAt } from "#app/routes/song/draw-sheet.ts";
 import { midiBytes } from "#test-helpers/midi.ts";
+import { barsInLine, toLines, xAt } from "#utils/draw-sheet.ts";
 import { type Clef, spell, type Symbol, toMeasures } from "#utils/notation.ts";
 import { parseSong } from "#utils/song.ts";
 

@@ -1,6 +1,7 @@
 import { module, test } from "qunit";
 
 import { DRILLS, type Question, questionsFor } from "#app/routes/fundamentals/drill/drills.ts";
+import { type Exercise, startsOf, toExercise } from "#app/routes/fundamentals/drill/exercise.ts";
 import { bestRoot, nameKeys, SCALES, toneName } from "#utils/theory.ts";
 
 const PIANO = { low: 21, high: 108 };
@@ -141,5 +142,47 @@ module("Unit | nameKeys", function () {
   test("not all keys have a name together", function (assert) {
     assert.strictEqual(nameKeys([60]), undefined);
     assert.strictEqual(nameKeys([60, 61, 62]), undefined);
+  });
+
+  test("the sheet has the key signature of a scale, and the names of the exercise", function (assert) {
+    const sheet = (id: string, item: string, root: number) => {
+      const [question] = ask(id, item, { root });
+
+      return question && toExercise(question);
+    };
+    const sharps = (item: string, root: number) => sheet("scales", item, root)?.measures[0]?.sharps;
+
+    assert.strictEqual(sharps("Major", 2), 2, "D major");
+    assert.strictEqual(sharps("Harmonic minor", 0), -3, "C minor");
+    assert.strictEqual(sharps("Dorian", 2), 0, "D dorian");
+    assert.strictEqual(sharps("Mixolydian", 7), 0, "G mixolydian");
+
+    const chord = sheet("chords", "Minor", 0);
+    const written = [
+      ...(chord?.measures[0]?.staves.treble ?? []),
+      ...(chord?.measures[0]?.staves.bass ?? []),
+    ];
+
+    assert.deepEqual(
+      written[0]?.symbols[0]?.pitches.map(({ letter, accidental }) => [letter, accidental]),
+      [
+        ["c", 0],
+        ["e", -1],
+        ["g", 0],
+      ],
+    );
+
+    const startsIn = (exercise: Exercise | undefined) => (exercise ? startsOf(exercise) : []);
+
+    assert.deepEqual(startsIn(sheet("progressions", "I – IV – V – I", 0)), [0, 96, 192, 288]);
+
+    const scale = sheet("scales", "Minor pentatonic", 0);
+
+    assert.deepEqual(
+      scale?.measures.map((measure) => measure.beats),
+      [6, 5],
+      "one bar up, and one down",
+    );
+    assert.deepEqual(startsIn(scale).slice(4, 8), [96, 120, 144, 168]);
   });
 });

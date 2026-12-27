@@ -6,6 +6,7 @@ import {
   findAll,
   focus,
   visit,
+  waitFor,
   waitUntil,
 } from "@ember/test-helpers";
 import { module, test } from "qunit";
@@ -102,6 +103,35 @@ module("Application | fundamentals", function (hooks) {
     assert.dom("[data-midi][data-root]").exists();
     await click(checkbox("Inversions"));
     assert.dom("[data-midi][data-root]").doesNotExist();
+  });
+
+  test("the exercise shows as sheet music with the keys", async function (assert) {
+    const SHEET = "[data-test-sheet]";
+    const band = () => document.querySelector(SHEET)?.previousElementSibling?.getAttribute("style");
+    const rootMarks = () => findAll(`${SHEET} .vf-root`).length;
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "2");
+    assert.dom(SHEET).doesNotExist();
+
+    await click(checkbox("Show the keys"));
+    await waitFor(`${SHEET} svg`);
+    assert.dom(`${SHEET} .vf-stavenote`).exists({ count: 15 });
+    assert.strictEqual(rootMarks(), 3);
+
+    const start = band();
+
+    for (const key of litKeys()) await controller.press(key);
+    assert.notStrictEqual(band(), start, "the band moves to the next note");
+
+    await visit("/fundamentals/progressions");
+    await click(checkbox("Show the keys"));
+    await waitFor(`${SHEET} svg`);
+    assert.dom(`${SHEET} .vf-stavenote`).exists({ count: 4 });
+    assert.strictEqual(rootMarks(), 4, "one in each chord");
+
+    await click(checkbox("Show the keys"));
+    assert.dom(SHEET).doesNotExist();
   });
 
   test("the keys light up after three mistakes", async function (assert) {

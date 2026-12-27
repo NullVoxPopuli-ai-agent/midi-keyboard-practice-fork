@@ -14,6 +14,7 @@ import { describeRange } from "#utils/range.ts";
 import { rootsOf, toneName } from "#utils/theory.ts";
 
 import { type Drill, DRILLS, type Step } from "./drills.ts";
+import { ExerciseSheet } from "./exercise-sheet.gts";
 import { DrillSession } from "./session.ts";
 
 import type Owner from "@ember/owner";
@@ -86,7 +87,7 @@ export class DrillPage extends Component<Signature> {
   };
 
   <template>
-    <div class="page">
+    <div class="page" data-has-sheet={{this.session.showsKeys}}>
       <PageHeader @onKeyboardOpen={{this.session.pause}} @onKeyboardClose={{this.session.resume}} />
 
       <nav class="drills" aria-label="Drills">
@@ -184,13 +185,12 @@ export class DrillPage extends Component<Signature> {
           {{! Always there, so that screen readers read it and the page does not move }}
           <p class="feedback" role="status" data-test-feedback>{{this.session.feedback}}</p>
 
-          {{#if this.hasRoot}}
-            <p class="legend"><RootMark /> Root note</p>
-          {{/if}}
-
           <div class="actions">
             <Button @onClick={{this.session.hear}}>Hear it</Button>
             <Button @onClick={{this.session.next}}>Skip</Button>
+            {{#if this.hasRoot}}
+              <p class="legend"><RootMark /> Root note</p>
+            {{/if}}
           </div>
 
           <p class="score">
@@ -206,6 +206,10 @@ export class DrillPage extends Component<Signature> {
           </StatusBar>
         {{/if}}
       </main>
+
+      {{#if (and this.session.showsKeys this.session.question)}}
+        <ExerciseSheet @session={{this.session}} />
+      {{/if}}
 
       <div class="keys">
         <Piano
@@ -225,6 +229,19 @@ export class DrillPage extends Component<Signature> {
         flex-direction: column;
         gap: 1.25rem;
         min-height: 100dvh;
+      }
+
+      /* so that the sheet fits on a laptop too */
+      .page[data-has-sheet] {
+        gap: 0.6rem;
+      }
+
+      .page[data-has-sheet] .question {
+        gap: 0.5rem;
+      }
+
+      .page[data-has-sheet] .keys {
+        height: clamp(8rem, calc(60vh - 22rem), 16rem);
       }
 
       .drills,

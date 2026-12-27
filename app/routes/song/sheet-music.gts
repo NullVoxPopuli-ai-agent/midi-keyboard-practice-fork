@@ -1,24 +1,23 @@
 import Component from "@glimmer/component";
 import { cached, tracked } from "@glimmer/tracking";
-import { waitForPromise } from "@ember/test-waiters";
 
 import { modifier } from "ember-modifier";
 
-import { type Clef, type Measure, toMeasures, UNITS_PER_QUARTER } from "#utils/notation.ts";
-
-import { CANVAS_COLORS, trackColor } from "./colors.ts";
 import {
   type Anchor,
   barsInLine,
   drawSheet,
+  reachOf,
   scaleOf,
   toLines,
-  type VexFlow,
   xAt,
-} from "./draw-sheet.ts";
+} from "#utils/draw-sheet.ts";
+import { type Measure, toMeasures, UNITS_PER_QUARTER, type WrittenNote } from "#utils/notation.ts";
+import { VexFlowLoader } from "#utils/vexflow-loader.ts";
+
+import { CANVAS_COLORS, trackColor } from "./colors.ts";
 
 import type { PracticeSession } from "./session.ts";
-import type Owner from "@ember/owner";
 
 /** Of the height of the window, so that there is room left for the falling notes */
 const LARGEST_SHARE = 0.32;
@@ -29,31 +28,13 @@ export interface Signature {
 
 /** The song as sheet music, one line at a time, with a line where playback is */
 export class SheetMusic extends Component<Signature> {
-  /** It is large because of its music font, so it loads only when somebody wants to see the sheet */
-  @tracked vexflow: VexFlow | undefined;
-  @tracked hasFailed = false;
+  loader = new VexFlowLoader();
+
   @tracked width = 0;
 
   /** What is on the page now. Playback changes the position all the time, but rarely the page. */
   #drawn: { measures: Measure[]; start: number; width: number } | undefined;
   #anchors: Anchor[] = [];
-
-  constructor(owner: Owner, args: Signature["Args"]) {
-    super(owner, args);
-    void this.#load();
-  }
-
-  async #load() {
-    try {
-      const vexflow = await waitForPromise(import("vexflow/bravura"));
-
-      // the sizes of the symbols are only right when the font is there
-      await waitForPromise(document.fonts.load("30px Bravura"));
-      if (!this.isDestroying) this.vexflow = vexflow;
-    } catch {
-      if (!this.isDestroying) this.hasFailed = true;
-    }
-  }
 
   @cached
   get measures() {
@@ -64,22 +45,7 @@ export class SheetMusic extends Component<Signature> {
 
   @cached
   get reach() {
-    const reachOf = (clef: Clef) => {
-      const keys = this.measures
-        .flatMap((measure) => measure.staves[clef])
-        .flatMap((voice) => voice.symbols)
-        .flatMap((symbol) => symbol.pitches)
-        .map((pitch) => pitch.midi);
-
-      if (keys.length === 0) return;
-
-      return {
-        low: keys.reduce((a, b) => Math.min(a, b)),
-        high: keys.reduce((a, b) => Math.max(a, b)),
-      };
-    };
-
-    return { treble: reachOf("treble"), bass: reachOf("bass") };
+    return { treble: reachOf(this.measures, "treble"), bass: reachOf(this.measures, "bass") };
   }
 
   @cached
@@ -102,7 +68,8 @@ export class SheetMusic extends Component<Signature> {
 
   /** Runs again when something that it reads changes, such as the position */
   draw = modifier((element: HTMLDivElement) => {
-    const { vexflow, width, measures } = this;
+    const { width, measures } = this;
+    const { vexflow } = this.loader;
     const { session } = this.args;
 
     if (!vexflow || width === 0) return;
@@ -132,7 +99,7 @@ export class SheetMusic extends Component<Signature> {
   });
 
   /** Only the notes that the user plays have the color of their track */
-  colorOf = (trackId: number) => {
+  colorOf = ({ trackId }: WrittenNote) => {
     const { session } = this.args;
     const track = session.song.tracks[trackId];
 
@@ -141,7 +108,7 @@ export class SheetMusic extends Component<Signature> {
 
   <template>
     <section class="sheet" aria-label="Sheet music" {{this.measure}}>
-      {{#if this.hasFailed}}
+      {{#if this.loader.hasFailed}}
         <p class="message" role="status">The sheet music could not load. Reload the page to try
           again.</p>
       {{else}}

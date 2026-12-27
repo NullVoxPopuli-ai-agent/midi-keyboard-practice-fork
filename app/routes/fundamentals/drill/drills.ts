@@ -10,22 +10,29 @@ import {
   invert,
   nameKeys,
   OCTAVE,
+  pitchAt,
   PROGRESSIONS,
   type Root,
   rootsOf,
+  type Scale,
   SCALES,
   SEVENTH_CHORDS,
+  sharpsOf,
   type Tone,
   toneName,
   toneNameAt,
   TRIADS,
 } from "#utils/theory.ts";
 
+import type { Pitch } from "#utils/notation.ts";
+
 /** Keys to press before the drill goes on. The order does not matter. */
 export interface Step {
   keys: readonly number[];
   /** The names of the keys, in the same order */
   names: readonly string[];
+  /** How the keys are written on a staff, in the same order */
+  pitches: readonly Pitch[];
   /** The pitch class of the root: 0 is C. A single note to find has none. */
   root?: number;
   /** For a chord in a progression: "IV" */
@@ -39,6 +46,8 @@ export interface Question {
   /** What to say when the user has to find out the title by ear */
   clue: string;
   steps: readonly Step[];
+  /** The key signature. Below 0 are flats. */
+  sharps: number;
   /**
    * The same question, some keys higher or lower.
    * Only for a title that names no octave, because then every octave is right.
@@ -77,6 +86,7 @@ function toStep(
   return {
     keys: sorted.map((tone) => rootMidi + tone.keys),
     names: sorted.map((tone) => toneNameAt(root, rootMidi, tone)),
+    pitches: sorted.map((tone) => pitchAt(root, rootMidi, tone)),
     root: pitchClass(rootMidi),
     ...about,
   };
@@ -91,12 +101,16 @@ const anyOctave =
 const startsOn = (step: Step | undefined) => `Starts on ${step?.names[0] ?? ""}`;
 
 const askNote: Ask = (midi) => {
-  const names = rootsOf(midi).map((root) => toneNameAt(root, midi, UNISON));
+  const roots = rootsOf(midi);
+  const names = roots.map((root) => toneNameAt(root, midi, UNISON));
+  // one of the two names is enough on the staff
+  const pitches = roots.slice(0, 1).map((root) => pitchAt(root, midi, UNISON));
 
   return {
     title: names.join(" or "),
     clue: "",
-    steps: [{ keys: [midi], names: [names.join(" or ")] }],
+    steps: [{ keys: [midi], names: [names.join(" or ")], pitches }],
+    sharps: 0,
   };
 };
 
@@ -119,6 +133,7 @@ const askInterval =
       steps: [
         toStep(root, midi, directed, { chord: intervalTitle(root, midi, interval, direction) }),
       ],
+      sharps: 0,
     };
   };
 
@@ -132,11 +147,12 @@ const askChord = (chord: Formula, inversion: number): Ask =>
       title,
       clue: `Lowest note: ${step.names[0] ?? ""}`,
       steps: [step],
+      sharps: 0,
     };
   });
 
 const askLine =
-  (name: string, up: readonly Tone[], down: readonly Tone[] = up): Ask =>
+  (name: string, { up, down = up, signature }: Omit<Scale, "name">): Ask =>
   (midi) => {
     const root = bestRoot(midi, [...up, ...down]);
     const steps = [...up, OCTAVE, ...down.toReversed()].map((tone) => toStep(root, midi, [tone]));
@@ -145,6 +161,7 @@ const askLine =
       title: `${toneName(root, UNISON)} ${name.toLowerCase()}`,
       clue: startsOn(steps[0]),
       steps,
+      sharps: signature === undefined ? 0 : sharpsOf(root, signature),
     };
   };
 
@@ -169,7 +186,12 @@ const askProgression =
       return { ...step, chord: `${chord.numeral} (${nameKeys(step.keys) ?? ""})` };
     });
 
-    return { title: `${name} in ${toneName(root, UNISON)} major`, clue: startsOn(steps[0]), steps };
+    return {
+      title: `${name} in ${toneName(root, UNISON)} major`,
+      clue: startsOn(steps[0]),
+      steps,
+      sharps: sharpsOf(root),
+    };
   };
 
 export const DRILLS: readonly Drill[] = [
@@ -212,9 +234,9 @@ export const DRILLS: readonly Drill[] = [
     id: "scales",
     name: "Scales",
     task: "Play one octave up, and back down.",
-    items: SCALES.map(({ name, up, down }) => ({
+    items: SCALES.map(({ name, ...scale }) => ({
       name,
-      asks: [askLine(`${name}${name === "Chromatic" ? " scale" : ""}`, up, down)],
+      asks: [askLine(`${name}${name === "Chromatic" ? " scale" : ""}`, scale)],
     })),
     start: ["Major"],
     isByEar: true,
@@ -225,7 +247,7 @@ export const DRILLS: readonly Drill[] = [
     task: "Play the notes of the chord one by one, up and back down.",
     items: [...TRIADS, ...SEVENTH_CHORDS].map(({ name, tones }) => ({
       name,
-      asks: [askLine(`${name} arpeggio`, tones)],
+      asks: [askLine(`${name} arpeggio`, { up: tones })],
     })),
     start: ["Major", "Minor"],
     isByEar: true,
