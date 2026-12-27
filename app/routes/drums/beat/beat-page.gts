@@ -51,6 +51,13 @@ type View = (typeof VIEWS)[number]["id"];
 
 const isView = (value: unknown): value is View => VIEWS.some(({ id }) => id === value);
 
+const MIN_SCROLL_SPEED = 0.5;
+const MAX_SCROLL_SPEED = 4;
+const SCROLL_SPEED_STEP = 0.25;
+
+const isScrollSpeed = (value: unknown): value is number =>
+  typeof value === "number" && value >= MIN_SCROLL_SPEED && value <= MAX_SCROLL_SPEED;
+
 export interface Signature {
   Args: { beat: Beat };
 }
@@ -62,6 +69,9 @@ export class BeatPage extends Component<Signature> {
 
   /** Lanes scroll to the targets, and the grid shows the whole beat at once */
   @tracked view = readSetting<View>("drums-view", "lanes", isView);
+
+  /** Only how far apart the notes are. The tempo stays the same. */
+  @tracked scrollSpeed = readSetting("drums-scroll-speed", 1, isScrollSpeed);
 
   session: BeatSession;
 
@@ -84,13 +94,22 @@ export class BeatPage extends Component<Signature> {
   /** The tempo stays, so that only the rhythms are new */
   renew = () => this.session.load(createChallenge());
 
+  changeScrollSpeed = (steps: number) => {
+    const speed = this.scrollSpeed + steps * SCROLL_SPEED_STEP;
+
+    if (!isScrollSpeed(speed)) return;
+
+    this.scrollSpeed = speed;
+    writeSetting("drums-scroll-speed", speed);
+  };
+
   setView = (view: View) => {
     this.view = view;
     writeSetting("drums-view", view);
   };
 
   draw = (context: CanvasRenderingContext2D, size: Size) =>
-    drawLanes(context, size, this.session, this.pads.lanes);
+    drawLanes(context, size, this.session, this.pads.lanes, this.scrollSpeed);
 
   press = (pad: number) => {
     const note = this.pads.notes[pad];
@@ -155,7 +174,7 @@ export class BeatPage extends Component<Signature> {
           {{/each}}
         </ButtonGroup>
 
-        <div class="tempo">
+        <div class="stepper">
           <span id="tempo-label">Tempo</span>
           <ButtonGroup aria-labelledby="tempo-label">
             <Button aria-label="Slower" @onClick={{fn this.session.changeTempo -1}}>
@@ -167,6 +186,21 @@ export class BeatPage extends Component<Signature> {
             </Button>
           </ButtonGroup>
         </div>
+
+        {{#if (eq this.view "lanes")}}
+          <div class="stepper">
+            <span id="scroll-label">Scroll</span>
+            <ButtonGroup aria-labelledby="scroll-label">
+              <Button aria-label="Scroll slower" @onClick={{fn this.changeScrollSpeed -1}}>
+                <Icon @svg={{RemoveSvg}} />
+              </Button>
+              <output data-test-scroll>{{this.scrollSpeed}}×</output>
+              <Button aria-label="Scroll faster" @onClick={{fn this.changeScrollSpeed 1}}>
+                <Icon @svg={{AddSvg}} />
+              </Button>
+            </ButtonGroup>
+          </div>
+        {{/if}}
 
         {{#if (not (eq this.session.mode "wait"))}}
           <label>
@@ -312,13 +346,13 @@ export class BeatPage extends Component<Signature> {
         gap: 1.5rem;
       }
 
-      .tempo {
+      .stepper {
         display: flex;
         align-items: center;
         gap: 0.5rem;
       }
 
-      .tempo output {
+      .stepper output {
         min-width: 3rem;
         align-self: center;
         text-align: center;

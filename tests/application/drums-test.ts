@@ -152,6 +152,24 @@ module("Application | drums", function (hooks) {
     assert.strictEqual(order(), "1 2 3 4 5 6 7 8");
   });
 
+  test("the scroll speed is separate from the tempo", async function (assert) {
+    await visit("/drums/rock");
+    assert.dom("[data-test-scroll]").hasText("1×");
+
+    for (let step = 0; step < 3; step++) await click("[aria-label='Scroll faster']");
+    assert.dom("[data-test-scroll]").hasText("1.75×");
+    assert.dom("[data-test-tempo]").hasText("80");
+
+    await visit("/drums/waltz");
+    assert.dom("[data-test-scroll]").hasText("1.75×", "the browser remembers it");
+
+    for (let step = 0; step < 9; step++) await click("[aria-label='Scroll slower']");
+    assert.dom("[data-test-scroll]").hasText("0.5×", "there is a slowest speed");
+
+    await click(control("button", "Grid"));
+    assert.dom("[data-test-scroll]").doesNotExist("the grid does not scroll");
+  });
+
   test("other pads can be set by hitting them", async function (assert) {
     await visit("/drums/kick-and-snare");
     await hit(50);
