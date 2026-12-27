@@ -16,7 +16,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
 - **Drums**: beats for the 8 pads of your controller. Each pad has a lane, and its notes scroll up to a target, like in DDR. The Grid view shows the whole beat at once.
   Hit the pads of notes in the same row together.
   The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.
-  There are beats in 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8. The challenge plays random rhythms in random time signatures, at one tempo.
+  There are basic beats, metal beats, and beats in 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8. The challenge plays random rhythms in random time signatures, at one tempo.
   The pads are expected to send the notes 36 to 43. If yours do not, hit each pad once in Pads.
 - **Screen**: it stays on while you play, until 10 minutes after the last note.
 - **Range**: press the first and the last key of your controller once.

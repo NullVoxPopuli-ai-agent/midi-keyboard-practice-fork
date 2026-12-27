@@ -32,7 +32,9 @@ const TARGET_Y = 62;
 /** Room on the left for the time signatures */
 const GUTTER = 48;
 
-const NOTE_HEIGHT = 18;
+/** Fast notes are lower, so that there is room between them */
+const LARGEST_NOTE_HEIGHT = 18;
+const NOTE_GAP = 4;
 const TARGET_HEIGHT = 26;
 
 /** Room between a note and the edge of its lane */
@@ -48,6 +50,7 @@ export function drawLanes(
   const laneWidth = (width - GUTTER) / DRUMS.length;
   const leftOf = (lane: number) => GUTTER + lane * laneWidth;
   const stepHeight = (height - TARGET_Y) / (VISIBLE_QUARTERS * beat.stepsPerQuarter);
+  const noteHeight = Math.min(LARGEST_NOTE_HEIGHT, stepHeight - NOTE_GAP);
   const yOf = (time: number) => TARGET_Y + (time - position) * stepHeight;
   const from = Math.max(0, Math.floor(position - TARGET_Y / stepHeight));
   const to = Math.min(Math.ceil(position + (height - TARGET_Y) / stepHeight) + 1, session.lastStep);
@@ -116,7 +119,7 @@ export function drawLanes(
 
     if (!color) continue;
 
-    drawBox(lane, yOf(time), NOTE_HEIGHT);
+    drawBox(lane, yOf(time), noteHeight);
 
     if (look === "missed") {
       context.strokeStyle = color;

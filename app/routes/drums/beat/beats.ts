@@ -56,8 +56,7 @@ function beat({ lines, signature = "4/4", ...about }: Options): Beat {
   };
 }
 
-/** The ones in 4/4 come first. Both parts go from easy to hard. */
-export const BEATS = [
+const BASICS = [
   beat({
     id: "kick-and-snare",
     name: "Kick and snare",
@@ -179,6 +178,9 @@ export const BEATS = [
       kick: "x--- ---- x--- ---- | ---- ---- ---- ----",
     },
   }),
+];
+
+const ODD_TIMES = [
   beat({
     id: "waltz",
     name: "Waltz",
@@ -257,4 +259,104 @@ export const BEATS = [
       kick: "x- -- x- ---",
     },
   }),
-] as const;
+];
+
+/** Never more than two pads at once, because fingers can not do what two hands and two feet do */
+const METAL = [
+  beat({
+    id: "heavy-metal",
+    name: "Heavy metal",
+    tip: "A driving beat with an open hat. Two kicks lead into each snare.",
+    tempo: 130,
+    stepsPerQuarter: 2,
+    lines: {
+      "open-hat": "x- x- x- x-",
+      snare: "-- x- -- x-",
+      kick: "xx -- xx --",
+    },
+  }),
+  beat({
+    id: "gallop",
+    name: "Gallop",
+    tip: "The kick runs like a horse: one long hit and two short ones, all the time.",
+    tempo: 100,
+    stepsPerQuarter: 4,
+    lines: {
+      "closed-hat": "x--- x--- x--- x---",
+      snare: "---- x--- ---- x---",
+      kick: "x-xx --xx x-xx --xx",
+    },
+  }),
+  beat({
+    id: "thrash",
+    name: "Thrash",
+    tip: "Fast and simple: the kick and the snare take turns, and the hat goes with the kick.",
+    tempo: 150,
+    stepsPerQuarter: 2,
+    lines: {
+      "closed-hat": "x- x- x- x-",
+      snare: "-x -x -x -x",
+      kick: "x- x- x- x-",
+    },
+  }),
+  beat({
+    id: "breakdown",
+    name: "Breakdown",
+    tip: "Half as fast, and heavy: one snare in each bar, and the kick plays the rhythm of the guitar.",
+    tempo: 75,
+    stepsPerQuarter: 4,
+    lines: {
+      crash: "x--- x--- x--- x--- | x--- x--- x--- x---",
+      snare: "---- ---- x--- ---- | ---- ---- x--- ----",
+      kick: "x--x --x- ---- x-xx | x-xx --x- ---x --x-",
+    },
+  }),
+  beat({
+    id: "double-kick",
+    name: "Double kick",
+    tip: "Sixteenth notes on the kick. Use two fingers for it, one after the other.",
+    tempo: 80,
+    stepsPerQuarter: 4,
+    lines: {
+      "open-hat": "x--- ---- x--- ----",
+      snare: "---- x--- ---- x---",
+      kick: "xxxx -xxx xxxx -xxx",
+    },
+  }),
+  beat({
+    id: "blast-beat",
+    name: "Blast beat",
+    tip: "The kick with the hat, then the snare, with no breaks. Stay loose, and add tempo slowly.",
+    tempo: 80,
+    stepsPerQuarter: 4,
+    lines: {
+      "closed-hat": "x-x- x-x- x-x- x-x-",
+      snare: "-x-x -x-x -x-x -x-x",
+      kick: "x-x- x-x- x-x- x-x-",
+    },
+  }),
+  beat({
+    id: "prog-metal",
+    name: "Prog metal",
+    tip: "Count 1 2, 1 2, 1 2 3. The crash starts each group, and the kick fills the gaps.",
+    tempo: 80,
+    signature: "7/8",
+    stepsPerQuarter: 4,
+    lines: {
+      crash: "x--- x--- x-----",
+      snare: "---- x--- ----x-",
+      kick: "x-xx --x- x-x--x",
+    },
+  }),
+];
+
+/** Each group goes from easy to hard */
+export const BEAT_GROUPS = [
+  { name: "Basics", beats: BASICS },
+  { name: "Other times", beats: ODD_TIMES },
+  { name: "Metal", beats: METAL },
+];
+
+export const BEATS = BEAT_GROUPS.flatMap(({ beats }) => beats);
+
+export const FIRST_BEAT_ID = "kick-and-snare";
