@@ -80,6 +80,44 @@ module("Application | drums", function (hooks) {
     assert.deepEqual(litPads(), []);
   });
 
+  test("the grid shows the whole beat, and the browser remembers the view", async function (assert) {
+    await visit("/drums/rock");
+    assert.dom("[data-test-hit]").doesNotExist();
+    await click(control("button", "Grid"));
+    assert.dom("[data-test-hit]").exists({ count: 12 });
+
+    await click(control("button", "Start"));
+    await waitForPads(1, 3);
+    await Promise.all([hit(36), hit(38)]);
+    assert.dom("[data-test-hit][data-result='on-time']").exists({ count: 2 });
+
+    await visit("/drums/kick-and-snare");
+    assert.dom("[data-test-hit]").exists({ count: 4 });
+    await click(control("button", "Lanes"));
+    assert.dom("[data-test-hit]").doesNotExist();
+    assert.dom("canvas").exists();
+  });
+
+  test("a challenge has new rhythms each time, at the same tempo", async function (assert) {
+    await visit("/drums");
+    await click(control("a", "Challenge"));
+    assert.strictEqual(currentURL(), "/drums/challenge");
+    assert.dom("[data-test-signature]").hasText(/^\d+\/[48]$/);
+
+    await click(control("button", "Grid"));
+    await click("[aria-label='Faster']");
+
+    const rhythm = () => document.querySelector("main")?.innerHTML;
+    const first = rhythm();
+
+    await click(control("button", "New rhythms"));
+    assert.notStrictEqual(rhythm(), first);
+    assert.dom("[data-test-tempo]").hasText("85");
+
+    await click(control("button", "Start"));
+    assert.dom("[data-test-feedback]").hasText("1", "it counts in, because it does not wait");
+  });
+
   test("other pads can be set by hitting them", async function (assert) {
     await visit("/drums/kick-and-snare");
     await hit(50);

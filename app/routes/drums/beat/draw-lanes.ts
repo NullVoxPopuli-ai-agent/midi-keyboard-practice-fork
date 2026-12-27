@@ -1,7 +1,5 @@
 import { DRUMS } from "#utils/drums.ts";
 
-import { BEATS_PER_BAR } from "./beats.ts";
-
 import type { BeatSession, PadState } from "./session.ts";
 import type { Size } from "#components/live-canvas.gts";
 
@@ -25,11 +23,14 @@ const STATE_COLORS: Record<PadState, string> = {
   held: "#8fa3c8",
 };
 
-/** How many beats are under the targets */
-const VISIBLE_BEATS = 4;
+/** How many quarter notes are under the targets */
+const VISIBLE_QUARTERS = 4;
 
 /** Where the targets are, in pixels from the top. The names of the drums are above them. */
 const TARGET_Y = 62;
+
+/** Room on the left for the time signatures */
+const GUTTER = 48;
 
 const NOTE_HEIGHT = 18;
 const TARGET_HEIGHT = 26;
@@ -44,16 +45,17 @@ export function drawLanes(
   session: BeatSession,
 ) {
   const { position, beat } = session;
-  const laneWidth = width / DRUMS.length;
-  const stepHeight = (height - TARGET_Y) / (VISIBLE_BEATS * beat.stepsPerBeat);
+  const laneWidth = (width - GUTTER) / DRUMS.length;
+  const leftOf = (lane: number) => GUTTER + lane * laneWidth;
+  const stepHeight = (height - TARGET_Y) / (VISIBLE_QUARTERS * beat.stepsPerQuarter);
   const yOf = (time: number) => TARGET_Y + (time - position) * stepHeight;
   const from = Math.max(0, Math.floor(position - TARGET_Y / stepHeight));
-  const to = Math.ceil(position + (height - TARGET_Y) / stepHeight) + 1;
+  const to = Math.min(Math.ceil(position + (height - TARGET_Y) / stepHeight) + 1, session.lastStep);
 
   const drawBox = (lane: number, y: number, boxHeight: number) => {
     context.beginPath();
     context.roundRect(
-      lane * laneWidth + GAP,
+      leftOf(lane) + GAP,
       y - boxHeight / 2,
       laneWidth - GAP * 2,
       boxHeight,
@@ -66,18 +68,26 @@ export function drawLanes(
 
   DRUMS.forEach((_, lane) => {
     context.fillStyle = COLORS.lane;
-    if (lane % 2 === 0) context.fillRect(lane * laneWidth, 0, laneWidth, height);
+    if (lane % 2 === 0) context.fillRect(leftOf(lane), 0, laneWidth, height);
     context.fillStyle = COLORS.laneLine;
-    if (lane > 0) context.fillRect(Math.round(lane * laneWidth), 0, 1, height);
+    context.fillRect(Math.round(leftOf(lane)), 0, 1, height);
   });
 
+  context.textAlign = "center";
+  context.font = "600 16px ui-sans-serif, sans-serif";
+
   for (let step = from; step < to; step++) {
-    if (step % beat.stepsPerBeat !== 0) continue;
+    const mark = session.markAt(step);
 
-    const isBar = step % (beat.stepsPerBeat * BEATS_PER_BAR) === 0;
+    if (!mark?.isBeat) continue;
 
-    context.fillStyle = isBar ? COLORS.barLine : COLORS.beatLine;
-    context.fillRect(0, Math.round(yOf(step)), width, isBar ? 2 : 1);
+    context.fillStyle = mark.isBar ? COLORS.barLine : COLORS.beatLine;
+    context.fillRect(GUTTER, Math.round(yOf(step)), width, mark.isBar ? 2 : 1);
+
+    if (mark.signature) {
+      context.fillStyle = COLORS.text;
+      context.fillText(mark.signature, GUTTER / 2, yOf(step) + 6);
+    }
   }
 
   DRUMS.forEach((_, lane) => {
@@ -121,11 +131,10 @@ export function drawLanes(
   }
 
   // last, so that missed notes do not cover the names
-  context.textAlign = "center";
   context.font = "600 14px ui-sans-serif, sans-serif";
 
   DRUMS.forEach(({ name, color }, lane) => {
     context.fillStyle = color;
-    context.fillText(name, (lane + 0.5) * laneWidth, 24);
+    context.fillText(name, leftOf(lane + 0.5), 24);
   });
 }

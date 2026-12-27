@@ -1,4 +1,5 @@
 import Component from "@glimmer/component";
+import { tracked } from "@glimmer/tracking";
 import { LinkTo } from "@ember/routing";
 import { service } from "@ember/service";
 
@@ -16,8 +17,11 @@ import { LiveCanvas, type Size } from "#components/live-canvas.gts";
 import { PageHeader } from "#components/page-header.gts";
 import { noteName } from "#utils/notes.ts";
 import { onSpace } from "#utils/on-space.ts";
+import { readSetting, writeSetting } from "#utils/storage.ts";
 
+import { BeatGrid } from "./beat-grid.gts";
 import { type Beat, BEATS } from "./beats.ts";
+import { CHALLENGE_ID, createChallenge } from "./challenge.ts";
 import { drawLanes } from "./draw-lanes.ts";
 import { DrumPads } from "./drum-pads.gts";
 import { PadsDialog } from "./pads-dialog.gts";
@@ -28,11 +32,22 @@ import type AudioService from "#services/audio.ts";
 import type MidiService from "#services/midi.ts";
 import type PadsService from "#services/pads.ts";
 
+const signatureOf = (beat: Beat) => beat.bars[0]?.signature;
+
 const MODES: readonly { id: Mode; name: string }[] = [
   { id: "wait", name: "Wait for me" },
   { id: "time", name: "Keep time" },
   { id: "listen", name: "Listen" },
 ];
+
+const VIEWS = [
+  { id: "lanes", name: "Lanes" },
+  { id: "grid", name: "Grid" },
+] as const;
+
+type View = (typeof VIEWS)[number]["id"];
+
+const isView = (value: unknown): value is View => VIEWS.some(({ id }) => id === value);
 
 export interface Signature {
   Args: { beat: Beat };
@@ -42,6 +57,9 @@ export class BeatPage extends Component<Signature> {
   @service declare audio: AudioService;
   @service declare midi: MidiService;
   @service declare pads: PadsService;
+
+  /** Lanes scroll to the targets, and the grid shows the whole beat at once */
+  @tracked view = readSetting<View>("drums-view", "lanes", isView);
 
   session: BeatSession;
 
@@ -53,6 +71,14 @@ export class BeatPage extends Component<Signature> {
       pads: this.pads,
     });
   }
+
+  /** The tempo stays, so that only the rhythms are new */
+  renew = () => this.session.load(createChallenge());
+
+  setView = (view: View) => {
+    this.view = view;
+    writeSetting("drums-view", view);
+  };
 
   draw = (context: CanvasRenderingContext2D, size: Size) => drawLanes(context, size, this.session);
 
@@ -79,8 +105,14 @@ export class BeatPage extends Component<Signature> {
         {{#each this.beats key="id" as |beat|}}
           <LinkTo @route="drums.beat" @model={{beat.id}} class="nvp__button beat">
             {{beat.name}}
+            {{#if (not (eq (signatureOf beat) "4/4"))}}
+              <small class="odd">{{signatureOf beat}}</small>
+            {{/if}}
           </LinkTo>
         {{/each}}
+        <LinkTo @route="drums.beat" @model={{CHALLENGE_ID}} class="nvp__button beat challenge">
+          Challenge
+        </LinkTo>
       </nav>
 
       <div class="controls">
@@ -88,6 +120,10 @@ export class BeatPage extends Component<Signature> {
           <:start><Icon @svg={{if this.session.isPlaying StopSvg PlaySvg}} /></:start>
           <:text>{{if this.session.isPlaying "Stop" "Start"}}</:text>
         </Button>
+
+        {{#if @beat.isChallenge}}
+          <Button @onClick={{this.renew}}>New rhythms</Button>
+        {{/if}}
 
         <ButtonGroup aria-label="How to practice">
           {{#each this.modes key="id" as |mode|}}
@@ -123,6 +159,14 @@ export class BeatPage extends Component<Signature> {
         {{/if}}
 
         <div class="setup">
+          <ButtonGroup aria-label="View">
+            {{#each this.views key="id" as |view|}}
+              <ToggleButton
+                @pressed={{eq this.view view.id}}
+                @onClick={{fn this.setView view.id}}
+              >{{view.name}}</ToggleButton>
+            {{/each}}
+          </ButtonGroup>
           <PadsDialog @onOpen={{this.session.stop}} @onClose={{this.session.forgetUnknownNote}} />
         </div>
       </div>
@@ -139,14 +183,19 @@ export class BeatPage extends Component<Signature> {
       <main class="practice">
         <div class="about">
           <h1 class="title">{{@beat.name}}</h1>
+          <strong class="signature" data-test-signature>{{this.session.bar.signature}}</strong>
           <p class="tip">{{@beat.tip}}</p>
         </div>
 
-        <div class="lanes">
-          <LiveCanvas
-            @draw={{this.draw}}
-            aria-label="A lane for each pad. The notes to hit next move up to the targets."
-          />
+        <div class={{if (eq this.view "lanes") "lanes" "grid"}}>
+          {{#if (eq this.view "lanes")}}
+            <LiveCanvas
+              @draw={{this.draw}}
+              aria-label="A lane for each pad. The notes to hit next move up to the targets."
+            />
+          {{else}}
+            <BeatGrid @session={{this.session}} />
+          {{/if}}
 
           <p class="feedback" data-result={{this.session.lastResult}} data-test-feedback>
             {{#if this.session.count}}
@@ -216,6 +265,15 @@ export class BeatPage extends Component<Signature> {
         color: var(--app-accent);
       }
 
+      .odd {
+        margin-left: 0.35rem;
+        opacity: 0.7;
+      }
+
+      .challenge {
+        border-color: var(--app-accent-2);
+      }
+
       .controls {
         gap: 1.5rem;
       }
@@ -233,6 +291,8 @@ export class BeatPage extends Component<Signature> {
       }
 
       .setup {
+        display: flex;
+        gap: 1.5rem;
         margin-left: auto;
       }
 
@@ -270,6 +330,11 @@ export class BeatPage extends Component<Signature> {
         white-space: nowrap;
       }
 
+      .signature {
+        font-size: 1.5rem;
+        color: var(--app-accent-2);
+      }
+
       .tip,
       .score {
         opacity: 0.75;
@@ -285,9 +350,16 @@ export class BeatPage extends Component<Signature> {
         overflow: hidden;
       }
 
+      .grid {
+        flex: 1 0 22rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1rem;
+      }
+
       .feedback {
-        position: absolute;
-        inset: 38% 0 auto;
+        min-height: 3.5rem;
         font-size: 2rem;
         font-weight: 700;
         text-align: center;
@@ -295,6 +367,15 @@ export class BeatPage extends Component<Signature> {
           0 0 0.5rem var(--app-background),
           0 0 1rem var(--app-background);
         pointer-events: none;
+      }
+
+      .lanes .feedback {
+        position: absolute;
+        inset: 38% 0 auto;
+      }
+
+      .grid .count {
+        font-size: inherit;
       }
 
       .feedback[data-result="on-time"] {
@@ -342,4 +423,5 @@ export class BeatPage extends Component<Signature> {
 
   beats = BEATS;
   modes = MODES;
+  views = VIEWS;
 }
