@@ -41,10 +41,17 @@ module("Application | drums", function (hooks) {
 
     await hit(37);
     assert.dom(SCORE).hasText("0 right, 1 wrong");
+
+    // one after the other is not together
     await hit(36);
-    assert.deepEqual(litPads(), [3]);
+    await waitForPads(1, 3);
+    assert.dom("[data-test-feedback]").hasText("Together: Kick + Closed hat");
     await hit(38);
-    assert.dom("[data-test-hit='kick'][data-result='on-time']").exists({ count: 1 });
+    await waitForPads(1, 3);
+    assert.dom(SCORE).hasText("0 right, 1 wrong");
+
+    await Promise.all([hit(36), hit(38)]);
+    assert.dom(SCORE).hasText("2 right, 1 wrong");
 
     await waitForPads(3);
     await hit(38);
@@ -63,7 +70,13 @@ module("Application | drums", function (hooks) {
 
     await click(control("button", "Start"));
     assert.dom("[data-test-feedback]").hasText("1", "it counts in");
-    await waitUntil(() => document.querySelector("[data-result='missed']"), { timeout: 4000 });
+    await waitUntil(
+      () => /[1-9]\d*\s+missed/.test(document.querySelector(SCORE)?.textContent ?? ""),
+      {
+        timeout: 4000,
+      },
+    );
+    assert.dom("[data-test-feedback]").includesText("missed");
     assert.deepEqual(litPads(), []);
   });
 
@@ -84,7 +97,7 @@ module("Application | drums", function (hooks) {
     await visit("/drums/rock");
     await click(control("button", "Start"));
     await waitForPads(1, 3);
-    await hit(50);
-    assert.deepEqual(litPads(), [3]);
+    await Promise.all([hit(50), hit(52)]);
+    await waitForPads(3);
   });
 });

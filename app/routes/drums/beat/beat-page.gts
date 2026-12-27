@@ -12,12 +12,13 @@ import { StatusBar } from "nvp.ui/status-bar";
 import { ToggleButton } from "nvp.ui/toggle-button";
 
 import { Icon } from "#components/icon.gts";
+import { LiveCanvas, type Size } from "#components/live-canvas.gts";
 import { PageHeader } from "#components/page-header.gts";
 import { noteName } from "#utils/notes.ts";
 import { onSpace } from "#utils/on-space.ts";
 
-import { BeatGrid } from "./beat-grid.gts";
 import { type Beat, BEATS } from "./beats.ts";
+import { drawLanes } from "./draw-lanes.ts";
 import { DrumPads } from "./drum-pads.gts";
 import { PadsDialog } from "./pads-dialog.gts";
 import { BeatSession, type Mode } from "./session.ts";
@@ -52,6 +53,8 @@ export class BeatPage extends Component<Signature> {
       pads: this.pads,
     });
   }
+
+  draw = (context: CanvasRenderingContext2D, size: Size) => drawLanes(context, size, this.session);
 
   press = (pad: number) => {
     const note = this.pads.notes[pad];
@@ -134,19 +137,25 @@ export class BeatPage extends Component<Signature> {
       {{/if}}
 
       <main class="practice">
-        <h1 class="title">{{@beat.name}}</h1>
-        <p class="tip">{{@beat.tip}}</p>
+        <div class="about">
+          <h1 class="title">{{@beat.name}}</h1>
+          <p class="tip">{{@beat.tip}}</p>
+        </div>
 
-        <BeatGrid @session={{this.session}} />
+        <div class="lanes">
+          <LiveCanvas
+            @draw={{this.draw}}
+            aria-label="A lane for each pad. The notes to hit next move up to the targets."
+          />
 
-        {{! Always there, so that the page does not move }}
-        <p class="feedback" data-test-feedback>
-          {{#if this.session.count}}
-            {{this.session.count}}
-          {{else}}
-            {{this.session.feedback}}
-          {{/if}}
-        </p>
+          <p class="feedback" data-result={{this.session.lastResult}} data-test-feedback>
+            {{#if this.session.count}}
+              <span class="count">{{this.session.count}}</span>
+            {{else if this.session.feedback}}
+              <span class="message">{{this.session.feedback}}</span>
+            {{/if}}
+          </p>
+        </div>
 
         <p class="score" data-test-score>
           {{#if (eq this.session.mode "wait")}}
@@ -182,7 +191,7 @@ export class BeatPage extends Component<Signature> {
       .page {
         display: flex;
         flex-direction: column;
-        gap: 1.25rem;
+        gap: 1rem;
         min-height: 100dvh;
       }
 
@@ -233,14 +242,19 @@ export class BeatPage extends Component<Signature> {
 
       .practice {
         flex: 1;
-        display: grid;
-        align-content: center;
-        justify-items: center;
+        display: flex;
+        flex-direction: column;
         gap: 0.75rem;
         width: 100%;
-        max-width: 76rem;
+        max-width: 68rem;
         margin-inline: auto;
         padding-inline: 2rem;
+      }
+
+      .about {
+        display: flex;
+        align-items: baseline;
+        gap: 1rem;
       }
 
       .title,
@@ -251,9 +265,9 @@ export class BeatPage extends Component<Signature> {
       }
 
       .title {
-        font-size: 2rem;
+        font-size: 1.5rem;
         color: var(--app-accent);
-        text-shadow: 0 0 1.5rem color-mix(in oklab, var(--app-accent) 60%, transparent);
+        white-space: nowrap;
       }
 
       .tip,
@@ -261,10 +275,55 @@ export class BeatPage extends Component<Signature> {
         opacity: 0.75;
       }
 
+      .lanes {
+        position: relative;
+        flex: 1 0 22rem;
+        /* the canvas fills this, so it must not make it bigger */
+        height: 0;
+        border: 1px solid var(--app-line);
+        border-radius: 0.5rem;
+        overflow: hidden;
+      }
+
       .feedback {
-        min-height: 2rem;
-        font-size: 1.35rem;
-        font-weight: 600;
+        position: absolute;
+        inset: 38% 0 auto;
+        font-size: 2rem;
+        font-weight: 700;
+        text-align: center;
+        text-shadow:
+          0 0 0.5rem var(--app-background),
+          0 0 1rem var(--app-background);
+        pointer-events: none;
+      }
+
+      .feedback[data-result="on-time"] {
+        color: #3dffa0;
+      }
+
+      .feedback[data-result="early"],
+      .feedback[data-result="late"] {
+        color: #ffc24d;
+      }
+
+      .feedback[data-result="missed"],
+      .feedback[data-result="wrong"] {
+        color: var(--color-danger);
+      }
+
+      /* the notes behind it are bright */
+      .message {
+        padding: 0.25rem 1rem;
+        border-radius: 0.5rem;
+        background: color-mix(in oklab, var(--app-background) 80%, transparent);
+      }
+
+      .count {
+        font-size: 5rem;
+      }
+
+      .score {
+        text-align: center;
       }
 
       .score {
@@ -276,7 +335,7 @@ export class BeatPage extends Component<Signature> {
         width: 100%;
         max-width: 48rem;
         margin-inline: auto;
-        padding: 0 2rem 2rem;
+        padding: 0 2rem 1.25rem;
       }
     </style>
   </template>

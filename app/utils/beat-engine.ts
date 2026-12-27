@@ -9,6 +9,12 @@ const ON_TIME_SECONDS = 0.05;
 /** How long before its time a pad can be hit, in real seconds, when the beat waits for the pads */
 const EARLY_SECONDS = 0.3;
 
+/**
+ * How far apart the hits of one step can be, in real seconds, when the beat waits.
+ * Pads are only tapped, so unlike with keys, nobody can hold them down together.
+ */
+const TOGETHER_SECONDS = 0.12;
+
 export interface Hit {
   step: number;
   drum: Drum;
@@ -22,7 +28,8 @@ export type HitResult = "on-time" | "early" | "late" | "missed";
  */
 export type StrikeResult = Exclude<HitResult, "missed"> | "wrong" | "ignored";
 
-interface Target {
+/** One time that a hit comes up */
+export interface Target {
   hit: Hit;
   /** In steps. It goes on when the beat repeats, so it can be bigger than the beat. */
   time: number;
@@ -35,11 +42,14 @@ export interface BeatOptions {
   length: number;
   /** Stops at each hit until the user plays it. If not, the beat goes on and hits can be missed. */
   waits: boolean;
+  /** If all drums of a step have to be hit together. Only matters when the beat waits. */
+  isStrict?: boolean;
   stepsPerSecond: number;
   /** In steps. Below 0 is before the beat starts, to count in. */
   position?: number;
-  /** Called with no result when a hit comes up again */
-  onResult: (hit: Hit, result: HitResult | undefined) => void;
+  onResult: (target: Target, result: HitResult) => void;
+  /** The drums of a step were not hit together, so all of them have to be hit again */
+  onSplit?: (drums: Drum[]) => void;
 }
 
 /**
@@ -56,6 +66,10 @@ export class BeatEngine {
   #next = 0;
   /** The hits that the user can play now */
   #open: Target[] = [];
+  /** Real seconds since the start, which also pass when the beat waits */
+  #clock = 0;
+  /** When each drum of the step was hit, while the beat waits for the other ones */
+  #struck = new Map<Drum, number>();
 
   constructor(options: BeatOptions) {
     this.#options = options;
@@ -68,13 +82,18 @@ export class BeatEngine {
   get waitingFor(): Drum[] {
     if (!this.#options.waits) return [];
 
-    return this.#open.filter(({ time }) => time <= this.position).map(({ hit }) => hit.drum);
+    return this.#open
+      .filter(({ hit, time }) => time <= this.position && !this.#struck.has(hit.drum))
+      .map(({ hit }) => hit.drum);
   }
 
   advance(seconds: number) {
     const target = this.position + seconds * this.stepsPerSecond;
 
+    this.#clock += seconds;
+
     if (this.#options.waits) {
+      this.#dropSplitHits();
       this.position = Math.max(this.position, Math.min(target, this.#open[0]?.time ?? target));
 
       return;
@@ -85,8 +104,8 @@ export class BeatEngine {
 
     const oldest = this.position - WINDOW_SECONDS * this.stepsPerSecond;
 
-    for (const { hit, time } of this.#open) {
-      if (time < oldest) this.#options.onResult(hit, "missed");
+    for (const target of this.#open) {
+      if (target.time < oldest) this.#options.onResult(target, "missed");
     }
 
     this.#open = this.#open.filter(({ time }) => time >= oldest);
@@ -106,14 +125,47 @@ export class BeatEngine {
 
     if (!target) return "wrong";
 
+    if (waits) {
+      this.#struck.set(drum, this.#clock);
+      this.#finishStep();
+
+      return "on-time";
+    }
+
     this.#open = this.#open.filter((other) => other !== target);
 
-    const result = waits ? "on-time" : judge(secondsAfter(target));
+    const result = judge(secondsAfter(target));
 
-    onResult(target.hit, result);
-    if (waits) this.#openTargets();
+    onResult(target, result);
 
     return result;
+  }
+
+  /** Goes on to the next step, when all drums of this one are hit */
+  #finishStep() {
+    if (this.#open.some(({ hit }) => !this.#struck.has(hit.drum))) return;
+
+    for (const target of this.#open) this.#options.onResult(target, "on-time");
+
+    this.#open = [];
+    this.#struck.clear();
+    this.#openTargets();
+  }
+
+  /** A hit that was alone for too long does not count, so its drum has to be hit again */
+  #dropSplitHits() {
+    if (!this.#options.isStrict) return;
+
+    let isSplit = false;
+
+    for (const [drum, time] of this.#struck) {
+      if (this.#clock - time <= TOGETHER_SECONDS) continue;
+
+      this.#struck.delete(drum);
+      isSplit = true;
+    }
+
+    if (isSplit) this.#options.onSplit?.(this.#open.map(({ hit }) => hit.drum));
   }
 
   #openTargets() {
@@ -133,10 +185,7 @@ export class BeatEngine {
   }
 
   #openNext() {
-    const target = this.#targetAt(this.#next++);
-
-    this.#open.push(target);
-    this.#options.onResult(target.hit, undefined);
+    this.#open.push(this.#targetAt(this.#next++));
   }
 
   #targetAt(index: number): Target {

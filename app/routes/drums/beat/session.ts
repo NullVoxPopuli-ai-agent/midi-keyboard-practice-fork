@@ -2,7 +2,7 @@ import { tracked } from "@glimmer/tracking";
 import { associateDestroyableChild, registerDestructor } from "@ember/destroyable";
 import { trackedMap } from "@ember/reactive/collections";
 
-import { BeatEngine, type Hit, type HitResult, type StrikeResult } from "#utils/beat-engine.ts";
+import { BeatEngine, type HitResult, type StrikeResult, type Target } from "#utils/beat-engine.ts";
 import { type Drum, drumName, DRUMS } from "#utils/drums.ts";
 
 import { type Beat, BEATS_PER_BAR } from "./beats.ts";
@@ -46,6 +46,16 @@ const PAD_STATES: Record<StrikeResult, PadState> = {
   ignored: "held",
 };
 
+/** A note in a lane. The ones that were hit are gone. */
+export interface LaneNote {
+  drum: Drum;
+  /** In steps. It goes on when the beat repeats. */
+  time: number;
+  look: "coming" | "missed";
+}
+
+const keyOf = (time: number, drum: Drum) => `${time} ${drum}`;
+
 const noScore = () => ({ "on-time": 0, early: 0, late: 0, missed: 0, wrong: 0 });
 
 interface Services {
@@ -67,11 +77,14 @@ export class BeatSession {
   @tracked position = 0;
   @tracked score = noScore();
   @tracked feedback = "";
+  /** What the feedback is about, which sets its color */
+  @tracked lastResult: HitResult | "wrong" | undefined;
   @tracked waitingFor: readonly Drum[] = [];
   /** A note that no pad sends, as far as the app knows */
   @tracked unknownNote: number | undefined;
 
-  #results = trackedMap<Hit, HitResult>();
+  /** By `keyOf` */
+  #results = trackedMap<string, HitResult>();
   #held = trackedMap<Drum, PadState>();
   #engine: BeatEngine | undefined;
   /** The first step that has no sound planned yet */
@@ -109,7 +122,27 @@ export class BeatSession {
     return this.score["on-time"];
   }
 
-  resultOf = (hit: Hit) => this.#results.get(hit);
+  /** The notes from one step until another, with the repeats of the beat */
+  notesBetween(from: number, to: number): LaneNote[] {
+    const { hits, length } = this.beat;
+    const notes: LaneNote[] = [];
+
+    for (let start = Math.floor(from / length) * length; start < to; start += length) {
+      for (const { step, drum } of hits) {
+        const time = start + step;
+        const result = this.#results.get(keyOf(time, drum));
+        const isPlayed = this.isPlaying && this.mode === "listen" && time <= this.position;
+
+        if (time < from || time >= to || isPlayed) continue;
+
+        if (!result || result === "missed") {
+          notes.push({ drum, time, look: result ? "missed" : "coming" });
+        }
+      }
+    }
+
+    return notes;
+  }
 
   setMode = (mode: Mode) => {
     this.stop();
@@ -141,9 +174,9 @@ export class BeatSession {
 
     const countIn = this.mode === "time" ? BEATS_PER_BAR * this.beat.stepsPerBeat : 0;
 
-    this.#results.clear();
     this.score = noScore();
     this.feedback = "";
+    this.lastResult = undefined;
     this.position = -countIn;
     this.#nextStep = -countIn;
     this.#engine =
@@ -153,9 +186,12 @@ export class BeatSession {
             hits: this.beat.hits,
             length: this.beat.length,
             waits: this.mode === "wait",
+            // a mouse can hit only one pad on the screen, so without a controller each click counts
+            isStrict: this.#services.midi.isConnected,
             stepsPerSecond: this.#stepsPerSecond,
             position: this.position,
             onResult: this.#showResult,
+            onSplit: this.#showSplit,
           });
 
     // the click on the button is what lets the browser start the audio
@@ -174,6 +210,7 @@ export class BeatSession {
     this.isPlaying = false;
     this.position = 0;
     this.waitingFor = [];
+    this.#results.clear();
     this.#services.audio.stopAll();
   };
 
@@ -230,20 +267,22 @@ export class BeatSession {
     }
   }
 
-  #showResult = (hit: Hit, result: HitResult | undefined) => {
-    if (!result) {
-      this.#results.delete(hit);
+  #showSplit = (drums: Drum[]) => {
+    this.lastResult = "wrong";
+    this.feedback = `Together: ${drums.map(drumName).join(" + ")}`;
+  };
 
-      return;
-    }
-
-    this.#results.set(hit, result);
+  #showResult = ({ hit, time }: Target, result: HitResult) => {
+    this.#results.set(keyOf(time, hit.drum), result);
+    // the same hit of the last time around is off the screen by now
+    this.#results.delete(keyOf(time - this.beat.length, hit.drum));
     this.#count(result, hit.drum);
   };
 
   #count(result: keyof BeatSession["score"], drum: Drum) {
     const name = drumName(drum);
 
+    this.lastResult = result;
     this.score = { ...this.score, [result]: this.score[result] + 1 };
     this.feedback = {
       "on-time": this.mode === "wait" ? "" : "On time",

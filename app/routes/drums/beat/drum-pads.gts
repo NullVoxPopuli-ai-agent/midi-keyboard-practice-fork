@@ -1,4 +1,5 @@
 import Component from "@glimmer/component";
+import { trustHTML } from "@ember/template";
 
 import { DRUMS } from "#utils/drums.ts";
 
@@ -8,7 +9,12 @@ const ROWS = [
   [0, 1, 2, 3],
 ];
 
-const PADS = ROWS.flat().map((pad) => ({ pad, number: pad + 1, name: DRUMS[pad]?.name }));
+const PADS = ROWS.flat().map((pad) => ({
+  pad,
+  number: pad + 1,
+  name: DRUMS[pad]?.name,
+  style: trustHTML(`--drum: ${DRUMS[pad]?.color}`),
+}));
 
 export interface Signature {
   Element: HTMLDivElement;
@@ -36,6 +42,7 @@ export class DrumPads extends Component<Signature> {
           type="button"
           tabindex="-1"
           class="pad"
+          style={{item.style}}
           data-pad={{item.number}}
           data-state={{@padState item.pad}}
           {{on "pointerdown" (fn this.press item.pad)}}
@@ -62,8 +69,9 @@ export class DrumPads extends Component<Signature> {
         --lit: transparent;
 
         position: relative;
-        min-height: 5.5rem;
+        min-height: 4.5rem;
         border: 1px solid var(--app-line);
+        border-bottom: 3px solid var(--drum);
         border-radius: 0.5rem;
         background:
           linear-gradient(var(--lit), var(--lit)), linear-gradient(to bottom, #1b2744, #111a30);
