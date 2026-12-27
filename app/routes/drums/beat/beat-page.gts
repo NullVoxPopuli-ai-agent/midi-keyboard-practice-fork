@@ -1,4 +1,5 @@
 import Component from "@glimmer/component";
+import { tracked } from "@glimmer/tracking";
 import { LinkTo } from "@ember/routing";
 import { service } from "@ember/service";
 
@@ -16,7 +17,9 @@ import { LiveCanvas, type Size } from "#components/live-canvas.gts";
 import { PageHeader } from "#components/page-header.gts";
 import { noteName } from "#utils/notes.ts";
 import { onSpace } from "#utils/on-space.ts";
+import { readSetting, writeSetting } from "#utils/storage.ts";
 
+import { BeatGrid } from "./beat-grid.gts";
 import { type Beat, BEATS } from "./beats.ts";
 import { drawLanes } from "./draw-lanes.ts";
 import { DrumPads } from "./drum-pads.gts";
@@ -34,6 +37,15 @@ const MODES: readonly { id: Mode; name: string }[] = [
   { id: "listen", name: "Listen" },
 ];
 
+const VIEWS = [
+  { id: "lanes", name: "Lanes" },
+  { id: "grid", name: "Grid" },
+] as const;
+
+type View = (typeof VIEWS)[number]["id"];
+
+const isView = (value: unknown): value is View => VIEWS.some(({ id }) => id === value);
+
 export interface Signature {
   Args: { beat: Beat };
 }
@@ -42,6 +54,9 @@ export class BeatPage extends Component<Signature> {
   @service declare audio: AudioService;
   @service declare midi: MidiService;
   @service declare pads: PadsService;
+
+  /** Lanes scroll to the targets, and the grid shows the whole beat at once */
+  @tracked view = readSetting<View>("drums-view", "lanes", isView);
 
   session: BeatSession;
 
@@ -53,6 +68,11 @@ export class BeatPage extends Component<Signature> {
       pads: this.pads,
     });
   }
+
+  setView = (view: View) => {
+    this.view = view;
+    writeSetting("drums-view", view);
+  };
 
   draw = (context: CanvasRenderingContext2D, size: Size) => drawLanes(context, size, this.session);
 
@@ -123,6 +143,14 @@ export class BeatPage extends Component<Signature> {
         {{/if}}
 
         <div class="setup">
+          <ButtonGroup aria-label="View">
+            {{#each this.views key="id" as |view|}}
+              <ToggleButton
+                @pressed={{eq this.view view.id}}
+                @onClick={{fn this.setView view.id}}
+              >{{view.name}}</ToggleButton>
+            {{/each}}
+          </ButtonGroup>
           <PadsDialog @onOpen={{this.session.stop}} @onClose={{this.session.forgetUnknownNote}} />
         </div>
       </div>
@@ -142,11 +170,15 @@ export class BeatPage extends Component<Signature> {
           <p class="tip">{{@beat.tip}}</p>
         </div>
 
-        <div class="lanes">
-          <LiveCanvas
-            @draw={{this.draw}}
-            aria-label="A lane for each pad. The notes to hit next move up to the targets."
-          />
+        <div class={{if (eq this.view "lanes") "lanes" "grid"}}>
+          {{#if (eq this.view "lanes")}}
+            <LiveCanvas
+              @draw={{this.draw}}
+              aria-label="A lane for each pad. The notes to hit next move up to the targets."
+            />
+          {{else}}
+            <BeatGrid @session={{this.session}} />
+          {{/if}}
 
           <p class="feedback" data-result={{this.session.lastResult}} data-test-feedback>
             {{#if this.session.count}}
@@ -233,6 +265,8 @@ export class BeatPage extends Component<Signature> {
       }
 
       .setup {
+        display: flex;
+        gap: 1.5rem;
         margin-left: auto;
       }
 
@@ -285,9 +319,16 @@ export class BeatPage extends Component<Signature> {
         overflow: hidden;
       }
 
+      .grid {
+        flex: 1 0 22rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1rem;
+      }
+
       .feedback {
-        position: absolute;
-        inset: 38% 0 auto;
+        min-height: 3.5rem;
         font-size: 2rem;
         font-weight: 700;
         text-align: center;
@@ -295,6 +336,15 @@ export class BeatPage extends Component<Signature> {
           0 0 0.5rem var(--app-background),
           0 0 1rem var(--app-background);
         pointer-events: none;
+      }
+
+      .lanes .feedback {
+        position: absolute;
+        inset: 38% 0 auto;
+      }
+
+      .grid .count {
+        font-size: inherit;
       }
 
       .feedback[data-result="on-time"] {
@@ -342,4 +392,5 @@ export class BeatPage extends Component<Signature> {
 
   beats = BEATS;
   modes = MODES;
+  views = VIEWS;
 }

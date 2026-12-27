@@ -12,7 +12,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
 - **Sheet music**: the button next to Repeat shows it under the keyboard. It follows the song, and also works for your own MIDI files.
 - **Fundamentals**: drills for notes, intervals, chords, scales, arpeggios, and chord progressions.
   They only ask for keys that your controller has. You can also do most of them by ear.
-- **Drums**: beats for the 8 pads of your controller. Each pad has a lane, and its notes scroll up to a target, like in DDR.
+- **Drums**: beats for the 8 pads of your controller. Each pad has a lane, and its notes scroll up to a target, like in DDR. The Grid view shows the whole beat at once.
   Hit the pads of notes in the same row together.
   The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.
   The pads are expected to send the notes 36 to 43. If yours do not, hit each pad once in Pads.

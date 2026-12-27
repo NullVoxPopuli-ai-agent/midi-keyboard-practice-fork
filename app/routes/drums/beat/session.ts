@@ -2,7 +2,13 @@ import { tracked } from "@glimmer/tracking";
 import { associateDestroyableChild, registerDestructor } from "@ember/destroyable";
 import { trackedMap } from "@ember/reactive/collections";
 
-import { BeatEngine, type HitResult, type StrikeResult, type Target } from "#utils/beat-engine.ts";
+import {
+  BeatEngine,
+  type Hit,
+  type HitResult,
+  type StrikeResult,
+  type Target,
+} from "#utils/beat-engine.ts";
 import { type Drum, drumName, DRUMS } from "#utils/drums.ts";
 
 import { type Beat, BEATS_PER_BAR } from "./beats.ts";
@@ -85,6 +91,8 @@ export class BeatSession {
 
   /** By `keyOf` */
   #results = trackedMap<string, HitResult>();
+  /** The last result of each hit, which stays until the hit gets a new one */
+  #lastResults = trackedMap<Hit, HitResult>();
   #held = trackedMap<Drum, PadState>();
   #engine: BeatEngine | undefined;
   /** The first step that has no sound planned yet */
@@ -121,6 +129,8 @@ export class BeatSession {
   get onTime() {
     return this.score["on-time"];
   }
+
+  lastResultOf = (hit: Hit) => this.#lastResults.get(hit);
 
   /** The notes from one step until another, with the repeats of the beat */
   notesBetween(from: number, to: number): LaneNote[] {
@@ -174,6 +184,7 @@ export class BeatSession {
 
     const countIn = this.mode === "time" ? BEATS_PER_BAR * this.beat.stepsPerBeat : 0;
 
+    this.#lastResults.clear();
     this.score = noScore();
     this.feedback = "";
     this.lastResult = undefined;
@@ -273,6 +284,7 @@ export class BeatSession {
   };
 
   #showResult = ({ hit, time }: Target, result: HitResult) => {
+    this.#lastResults.set(hit, result);
     this.#results.set(keyOf(time, hit.drum), result);
     // the same hit of the last time around is off the screen by now
     this.#results.delete(keyOf(time - this.beat.length, hit.drum));
