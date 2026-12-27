@@ -127,6 +127,15 @@ export class Piano extends Component<Signature> {
         --lit: #8fa3c8;
       }
 
+      /* a key that the song needs, in the settings of the keyboard */
+      .key[data-state="used"] {
+        --lit: var(--app-accent);
+      }
+
+      .key[data-state="used"][data-out-of-reach] {
+        --lit: var(--color-danger);
+      }
+
       .white {
         height: 100%;
         border: 1px solid var(--app-background);
@@ -145,7 +154,7 @@ export class Piano extends Component<Signature> {
         background: linear-gradient(var(--lit), var(--lit)), #070b16;
       }
 
-      .key[data-out-of-reach] {
+      .key[data-out-of-reach]:not([data-state="used"]) {
         filter: brightness(0.35);
       }
 

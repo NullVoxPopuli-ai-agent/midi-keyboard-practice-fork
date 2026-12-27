@@ -1,5 +1,5 @@
 import Component from "@glimmer/component";
-import { tracked } from "@glimmer/tracking";
+import { cached, tracked } from "@glimmer/tracking";
 import { registerDestructor } from "@ember/destroyable";
 import { service } from "@ember/service";
 
@@ -13,7 +13,7 @@ import { ToggleButton } from "nvp.ui/toggle-button";
 
 import { KEYBOARD_SIZES, type KeyboardSize } from "#services/keyboard.ts";
 import { HIGHEST_NOTE, LOWEST_NOTE, noteName } from "#utils/notes.ts";
-import { describeRange } from "#utils/range.ts";
+import { betterOctave, describeRange } from "#utils/range.ts";
 
 import { Icon } from "./icon.gts";
 import { Piano } from "./piano.gts";
@@ -68,17 +68,41 @@ class RangeFinder {
   };
 }
 
-class KeyboardSetup extends Component {
+interface SetupSignature {
+  Args: { notes: readonly { midi: number }[] | undefined };
+}
+
+class KeyboardSetup extends Component<SetupSignature> {
   @service declare audio: AudioService;
   @service declare keyboard: KeyboardService;
   @service declare midi: MidiService;
 
   finder: RangeFinder;
 
-  constructor(owner: Owner, args: object) {
+  constructor(owner: Owner, args: SetupSignature["Args"]) {
     super(owner, args);
     this.finder = new RangeFinder(this, this.keyboard, this.midi);
   }
+
+  get notes() {
+    return this.args.notes ?? [];
+  }
+
+  @cached
+  get usedKeys() {
+    return new Set(this.notes.map((note) => note.midi));
+  }
+
+  /** How the notes of the song fit on the keys that are set now */
+  get fit() {
+    return this.keyboard.checkFit(this.notes);
+  }
+
+  get betterRange() {
+    return betterOctave(this.notes, this.keyboard.range);
+  }
+
+  keyState = (midi: number) => (this.usedKeys.has(midi) ? "used" : undefined);
 
   isSize = ({ low, high }: KeyboardSize) =>
     this.keyboard.range.low === low && this.keyboard.range.high === high;
@@ -124,8 +148,8 @@ class KeyboardSetup extends Component {
 
         {{#if (eq this.finder.step "off")}}
           <p>
-            Songs are checked against these keys. Leave the octave buttons of your controller at
-            their normal position.
+            Songs are checked against these keys. When you shift the octave of your controller, set
+            them again.
           </p>
           <Button @variant="primary" @onClick={{this.finder.start}}>
             Set by pressing the first and last key
@@ -173,10 +197,37 @@ class KeyboardSetup extends Component {
             @keys={{ALL_NOTES}}
             @hideNames={{true}}
             @reach={{this.keyboard.range}}
+            @keyState={{this.keyState}}
             @onPress={{this.midi.press}}
             @onRelease={{this.midi.release}}
           />
         </div>
+
+        {{#if this.fit}}
+          <div class="song" data-test-song-notes>
+            <p>
+              The lit keys are the ones to practice in this song:
+              <strong>{{describeRange this.fit}}</strong>.
+              {{#if this.fit.fits}}
+                Your keys reach all of them.
+              {{else}}
+                Your keys do not reach
+                {{this.fit.outside}}
+                of the
+                {{this.fit.total}}
+                notes, which are red here.
+              {{/if}}
+            </p>
+
+            {{#if this.betterRange}}
+              <Button @onClick={{fn this.setRange this.betterRange.low this.betterRange.high}}>
+                Use
+                {{describeRange this.betterRange}}
+              </Button>
+              <span>to reach more notes. Shift your controller there too.</span>
+            {{/if}}
+          </div>
+        {{/if}}
       </section>
 
       <section aria-labelledby="sound-heading">
@@ -219,6 +270,14 @@ class KeyboardSetup extends Component {
         height: 4rem;
       }
 
+      .song {
+        margin-top: 0.75rem;
+      }
+
+      .song p {
+        margin-bottom: 0.5rem;
+      }
+
       .check {
         display: flex;
         gap: 0.5rem;
@@ -235,6 +294,8 @@ export interface Signature {
     /** Called when the dialog opens, for example to pause playback */
     onOpen?: () => void;
     onClose?: () => void;
+    /** The notes of the open song that the user plays, to show them on the keys */
+    notes?: readonly { midi: number }[];
   };
 }
 
@@ -256,7 +317,7 @@ export class KeyboardDialog extends Component<Signature> {
 
       <d.Dialog class="keyboard-dialog" @title="Your MIDI keyboard">
         {{#if d.isOpen}}
-          <KeyboardSetup />
+          <KeyboardSetup @notes={{@notes}} />
         {{/if}}
       </d.Dialog>
     </Dialog>

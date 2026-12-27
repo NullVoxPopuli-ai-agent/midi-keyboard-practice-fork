@@ -1,4 +1,4 @@
-import { noteName } from "./notes.ts";
+import { HIGHEST_NOTE, LOWEST_NOTE, noteName } from "./notes.ts";
 
 /** The lowest and the highest key of a keyboard, both included */
 export interface NoteRange {
@@ -45,6 +45,32 @@ export function checkFit(notes: readonly { midi: number }[], keyboard: NoteRange
   const outside = below + above;
 
   return { low, high, total: notes.length, below, above, outside, fits: outside === 0 };
+}
+
+/**
+ * Where the octave buttons of a keyboard should be, to reach as many of the notes as possible.
+ *
+ * `undefined` when no other octave is better than the one now.
+ */
+export function betterOctave(
+  notes: readonly { midi: number }[],
+  keyboard: NoteRange,
+): NoteRange | undefined {
+  const outsideOf = (range: NoteRange) => checkFit(notes, range)?.outside ?? 0;
+  let best = { range: keyboard, outside: outsideOf(keyboard) };
+
+  // from near to far, so that the smallest move wins
+  for (const octaves of [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7]) {
+    const range = { low: keyboard.low + octaves * 12, high: keyboard.high + octaves * 12 };
+
+    if (range.low < LOWEST_NOTE || range.high > HIGHEST_NOTE) continue;
+
+    const outside = outsideOf(range);
+
+    if (outside < best.outside) best = { range, outside };
+  }
+
+  return best.range === keyboard ? undefined : best.range;
 }
 
 export function describeRange({ low, high }: NoteRange) {

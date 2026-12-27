@@ -87,6 +87,35 @@ module("Application | practice", function (hooks) {
     assert.dom("[data-test-score]").includesText("4 right");
   });
 
+  test("the keyboard settings show the keys that the song uses", async function (assert) {
+    const key = (midi: number) => `dialog[open] [data-midi='${midi}']`;
+    const used = () =>
+      findAll("dialog[open] [data-state='used']").map((element) =>
+        Number(element.getAttribute("data-midi")),
+      );
+
+    await visit("/songs/korobeiniki");
+    await click(button("Song"));
+    await click(button("Tune with long notes"));
+    await click(button("Close", "dialog[open]"));
+    await click(button("MIDI"));
+    assert.deepEqual(used().sort(), [69, 71, 72, 74, 76, 77, 79, 81], "only the right hand");
+
+    await click(button("25 keys"));
+    assert.dom("[data-test-song-notes]").includesText("A4 – A5");
+    assert.dom(key(81)).hasAttribute("data-out-of-reach");
+    assert.dom(key(69)).doesNotHaveAttribute("data-out-of-reach");
+
+    await click(button("Use C4 – C6"));
+    assert.dom("[data-test-song-notes]").includesText("Your keys reach all of them");
+    assert.dom("dialog[open] [data-state='used'][data-out-of-reach]").doesNotExist();
+    await click(button("Close", "dialog[open]"));
+
+    await visit("/");
+    await click(button("MIDI"));
+    assert.deepEqual(used(), [], "no song is open");
+  });
+
   test("the keys on the screen work like the controller", async function (assert) {
     await visit("/songs/carol-of-the-bells");
     await click(button("Play"));
