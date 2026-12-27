@@ -4,7 +4,7 @@ Practice getting used to finger movements on MIDI keyboards.
 
 Notes fall toward the keys, and playback waits until you press the right ones.
 
-- **Songs**: "Carol of the Bells" is built in. Drop other MIDI files on the start page. They stay in your browser.
+- **Songs**: "Carol of the Bells" and "Korobeiniki" (the Tetris theme) are built in. Drop other MIDI files on the start page. They stay in your browser.
 - **Parts**: for each track, choose Practice (you play it), Listen (the app plays it), or Off.
   Then choose the bars, or one of the named parts of the song.
 - **Fundamentals**: drills for notes, intervals, chords, scales, arpeggios, and chord progressions.
@@ -26,7 +26,7 @@ Without a controller, you can click the keys on the screen.
 - `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.
 - `app/routes/song/session`: connects these to the screen, the clock, and the controller.
 
-`node scripts/build-carol-of-the-bells.mjs` writes the built-in song.
+`node scripts/build-carol-of-the-bells.mjs` and `node scripts/build-korobeiniki.mjs` write the built-in songs.
 Its notes are from the 1916 score by Mykola Leontovych, which is in the public domain.
 
 ## Getting Started

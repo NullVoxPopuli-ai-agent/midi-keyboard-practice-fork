@@ -7,24 +7,8 @@
  * the piece that later got the English title "Carol of the Bells".
  * The 1916 music is in the public domain. The English lyrics are not in this file.
  */
-import { writeFile } from "node:fs/promises";
+import { writeSong } from "./score.mjs";
 
-import { writeMidi } from "midi-file";
-
-const TICKS_PER_BEAT = 480;
-const BEATS_PER_BAR = 3;
-const BEATS_PER_MINUTE = 160;
-
-const SEMITONES = { c: 0, d: 2, ef: 3, e: 4, f: 5, fs: 6, g: 7, a: 9, bf: 10 };
-
-/** The velocity for each dynamic in the score */
-const DYNAMICS = { pp: 45, p: 55, mp: 66, mf: 80, f: 100 };
-
-/**
- * A part is a string of bars, separated by `|`.
- * A note is `<pitch><octave>:<beats>`, `r` is a rest, and `!mf` changes the dynamic.
- * Tied notes are written as one long note, followed by `~` for each bar that it covers.
- */
 const bell = "bf4:1 a4:.5 bf4:.5 g4:1";
 const lowBell = "bf3:1 a3:.5 bf3:.5 g3:1";
 const highBell = "d5:1 c5:.5 d5:.5 bf4:1";
@@ -89,138 +73,13 @@ const sections = [
   [65, "Ending"],
 ];
 
-function toMidi(pitch) {
-  const [, name, octave] = /^([a-g][fs]?)(\d)$/.exec(pitch) ?? [];
-
-  if (!(name in SEMITONES)) throw new Error(`Unknown pitch: ${pitch}`);
-
-  return (Number(octave) + 1) * 12 + SEMITONES[name];
-}
-
-function toNotes(part) {
-  const notes = [];
-  let velocity = DYNAMICS.mf;
-  let heldUntil = 0;
-
-  const bars = part.split("|");
-
-  bars.forEach((bar, index) => {
-    let beat = index * BEATS_PER_BAR;
-
-    for (const token of bar.trim().split(/\s+/)) {
-      if (token.startsWith("!")) {
-        velocity = DYNAMICS[token.slice(1)];
-        continue;
-      }
-
-      if (token === "~") {
-        beat = Math.min(heldUntil, (index + 1) * BEATS_PER_BAR);
-        continue;
-      }
-
-      const [pitch, length] = token.split(":");
-      const beats = Number(length);
-
-      if (pitch !== "r") {
-        notes.push({ midi: toMidi(pitch), beat, beats, velocity });
-        heldUntil = beat + beats;
-      }
-
-      beat += beats;
-    }
-
-    const end = (index + 1) * BEATS_PER_BAR;
-
-    if (beat !== end && heldUntil < end) {
-      throw new Error(`Bar ${index + 1} ends on beat ${beat}, not on ${end}: ${bar}`);
-    }
-  });
-
-  return { notes, bars: bars.length };
-}
-
-function toTrack(events) {
-  let last = 0;
-
-  const sorted = events
-    .map((event, index) => ({ ...event, index }))
-    .sort((a, b) => a.tick - b.tick || a.order - b.order || a.index - b.index);
-
-  return [
-    ...sorted.map(({ tick, data }) => {
-      const deltaTime = tick - last;
-
-      last = tick;
-
-      return { deltaTime, ...data };
-    }),
-    { deltaTime: 0, meta: true, type: "endOfTrack" },
-  ];
-}
-
-const ticks = (beats) => Math.round(beats * TICKS_PER_BEAT);
-
-const conductor = toTrack([
-  { tick: 0, order: 0, data: { meta: true, type: "trackName", text: "Carol of the Bells" } },
-  {
-    tick: 0,
-    order: 0,
-    data: {
-      meta: true,
-      type: "timeSignature",
-      numerator: BEATS_PER_BAR,
-      denominator: 4,
-      metronome: 24,
-      thirtyseconds: 8,
-    },
-  },
-  { tick: 0, order: 0, data: { meta: true, type: "keySignature", key: -2, scale: 1 } },
-  {
-    tick: 0,
-    order: 0,
-    data: {
-      meta: true,
-      type: "setTempo",
-      microsecondsPerBeat: Math.round(60_000_000 / BEATS_PER_MINUTE),
-    },
-  },
-  ...sections.map(([bar, text]) => ({
-    tick: ticks((bar - 1) * BEATS_PER_BAR),
-    order: 1,
-    data: { meta: true, type: "marker", text },
-  })),
-]);
-
-const tracks = Object.entries(parts).map(([name, part], channel) => {
-  const { notes, bars } = toNotes(part);
-
-  if (bars !== 68) throw new Error(`${name} has ${bars} bars, not 68`);
-
-  return toTrack([
-    { tick: 0, order: 0, data: { meta: true, type: "trackName", text: name } },
-    { tick: 0, order: 0, data: { type: "programChange", channel, programNumber: 0 } },
-    ...notes.flatMap(({ midi, beat, beats, velocity }) => [
-      {
-        tick: ticks(beat),
-        order: 2,
-        data: { type: "noteOn", channel, noteNumber: midi, velocity },
-      },
-      {
-        // a small gap, so that a repeated note is heard as two notes
-        tick: ticks(beat + beats) - 20,
-        order: 1,
-        data: { type: "noteOff", channel, noteNumber: midi, velocity: 0 },
-      },
-    ]),
-  ]);
+await writeSong({
+  fileName: "carol-of-the-bells.mid",
+  title: "Carol of the Bells",
+  key: -2,
+  beatsPerBar: 3,
+  beatsPerMinute: 160,
+  barCount: 68,
+  sections,
+  parts,
 });
-
-const bytes = writeMidi({
-  header: { format: 1, numTracks: tracks.length + 1, ticksPerBeat: TICKS_PER_BEAT },
-  tracks: [conductor, ...tracks],
-});
-
-await writeFile(
-  new URL("../app/songs/carol-of-the-bells.mid", import.meta.url),
-  Uint8Array.from(bytes),
-);
