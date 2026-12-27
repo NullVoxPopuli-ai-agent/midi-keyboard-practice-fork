@@ -1,7 +1,7 @@
 import { module, test } from "qunit";
 
 import { layoutKeys } from "#utils/notes.ts";
-import { checkFit, describeFit, describeRange, type Fit } from "#utils/range.ts";
+import { betterOctave, checkFit, describeFit, describeRange, type Fit } from "#utils/range.ts";
 
 const notes = (...midis: number[]) => midis.map((midi) => ({ midi }));
 const twoOctaves = { low: 48, high: 72 };
@@ -31,6 +31,19 @@ module("Unit | range", function () {
 
   test("no notes have no fit", function (assert) {
     assert.strictEqual(checkFit([], twoOctaves), undefined);
+  });
+
+  test("the octave that reaches the most notes", function (assert) {
+    const notes = (...keys: number[]) => keys.map((midi) => ({ midi }));
+
+    assert.deepEqual(betterOctave(notes(69, 81), twoOctaves), { low: 60, high: 84 });
+    assert.strictEqual(betterOctave(notes(48, 72), twoOctaves), undefined, "it fits already");
+    assert.strictEqual(
+      betterOctave(notes(24, 60, 60, 106), twoOctaves),
+      undefined,
+      "nothing is better",
+    );
+    assert.strictEqual(betterOctave([], twoOctaves), undefined);
   });
 
   test("the drawn keys fill the whole width", function (assert) {

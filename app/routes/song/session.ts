@@ -161,12 +161,16 @@ export class PracticeSession {
     return this.#practiceTracks.flatMap((track) => this.#between(track, start, end));
   };
 
+  /** The notes that the user plays, in the selected bars */
+  @cached
+  get practiceNotes() {
+    return this.#practiceTracks.flatMap((track) => this.notesOf(track));
+  }
+
   /** Compares everything that is selected for practice with the keys of the controller */
   @cached
   get fit() {
-    return this.#services.keyboard.checkFit(
-      this.#practiceTracks.flatMap((track) => this.notesOf(track)),
-    );
+    return this.#services.keyboard.checkFit(this.practiceNotes);
   }
 
   get #practiceTracks() {

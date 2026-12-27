@@ -116,7 +116,7 @@ export class Player extends Component<Signature> {
             Songs
           </LinkTo>
           <PartsDialog @session={{this.session}} />
-          <KeyboardDialog @onOpen={{this.session.pause}} />
+          <KeyboardDialog @onOpen={{this.session.pause}} @notes={{this.session.practiceNotes}} />
         </div>
 
         <div class="next" data-test-next>

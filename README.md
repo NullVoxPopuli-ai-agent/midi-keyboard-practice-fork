@@ -8,6 +8,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
 - **Parts**: for each track, choose Practice (you play it), Listen (the app plays it), or Off.
   Then choose the bars, or one of the named parts of the song.
 - **Loops**: drag the two handles on the progress bar to repeat a part of the song. They snap to the bar lines.
+- **Octaves**: "MIDI" on an open song shows which keys the song uses, and which octave of a small controller reaches the most.
 - **Chords**: hold all keys of a chord together. A key that you let go before that has to be pressed again.
 - **Sheet music**: the button next to Repeat shows it under the keyboard. It follows the song, and also works for your own MIDI files.
 - **Fundamentals**: drills for notes, intervals, chords, scales, arpeggios, and chord progressions.
