@@ -5,6 +5,8 @@ import { trustHTML } from "@ember/template";
 import { type Key, layoutKeys, noteName, pitchClass } from "#utils/notes.ts";
 import { isInRange, type NoteRange } from "#utils/range.ts";
 
+import { RootMark } from "./root-mark.gts";
+
 export interface Signature {
   Element: HTMLDivElement;
   Args: {
@@ -14,6 +16,8 @@ export interface Signature {
     reach: NoteRange;
     /** Goes on the `data-state` of the key, which sets its color */
     keyState?: (midi: number) => string | undefined;
+    /** The keys to mark as the root of a chord or a scale */
+    isRoot?: (midi: number) => boolean;
     /** For a keyboard that is too small for text */
     hideNames?: boolean;
     onPress?: (midi: number) => void;
@@ -48,6 +52,10 @@ export class Piano extends Component<Signature> {
 
   stateOf = (midi: number) => this.args.keyState?.(midi);
 
+  isRoot = (midi: number) => this.args.isRoot?.(midi) ?? false;
+
+  labelOf = (midi: number) => `${noteName(midi)}${this.isRoot(midi) ? ", root" : ""}`;
+
   isOutOfReach = (midi: number) => !isInRange(midi, this.args.reach);
 
   press = (midi: number, event: PointerEvent) => {
@@ -75,9 +83,10 @@ export class Piano extends Component<Signature> {
           tabindex="-1"
           class="key {{if key.isBlack 'black' 'white'}}"
           style={{place key}}
-          aria-label={{noteName key.midi}}
+          aria-label={{this.labelOf key.midi}}
           data-midi={{key.midi}}
           data-state={{this.stateOf key.midi}}
+          data-root={{this.isRoot key.midi}}
           data-out-of-reach={{this.isOutOfReach key.midi}}
           {{on "mousedown" keepFocus}}
           {{on "pointerdown" (fn this.press key.midi)}}
@@ -86,6 +95,9 @@ export class Piano extends Component<Signature> {
           {{on "pointerleave" (fn this.release key.midi)}}
           {{on "pointercancel" (fn this.release key.midi)}}
         >
+          {{#if (this.isRoot key.midi)}}
+            <span class="root"><RootMark /></span>
+          {{/if}}
           {{#if (and (isC key.midi) (not @hideNames))}}
             <span class="name">{{noteName key.midi}}</span>
           {{/if}}
@@ -170,6 +182,19 @@ export class Piano extends Component<Signature> {
       .key[data-state="waiting"] {
         box-shadow: 0 0 1.25rem var(--lit);
         animation: pulse 0.9s ease-in-out infinite alternate;
+      }
+
+      .root {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 1.4rem;
+        display: grid;
+        justify-content: center;
+        pointer-events: none;
+      }
+
+      .black .root {
+        bottom: 0.4rem;
       }
 
       .name {
