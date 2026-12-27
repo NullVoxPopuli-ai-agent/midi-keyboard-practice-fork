@@ -104,6 +104,32 @@ module("Unit | beats", function () {
     });
   }
 
+  test("patterns from a tradition are the same as in their sources", function (assert) {
+    const stepsOf = (id: string, drum: string) =>
+      BEATS.find((beat) => beat.id === id)
+        ?.hits.filter((hit) => hit.drum === drum)
+        .map(({ step }) => step);
+
+    assert.deepEqual(stepsOf("son-clave", "clap"), [0, 3, 6, 10, 12]);
+    assert.deepEqual(stepsOf("rumba-clave", "clap"), [0, 3, 7, 10, 12]);
+    assert.deepEqual(stepsOf("bossa-nova-clave", "clap"), [0, 3, 6, 10, 13]);
+    assert.deepEqual(stepsOf("bembe", "closed-hat"), [0, 2, 4, 5, 7, 9, 11]);
+    assert.deepEqual(stepsOf("maqsum", "kick"), [0, 8]);
+    assert.deepEqual(stepsOf("maqsum", "snare"), [2, 6, 12]);
+    assert.deepEqual(stepsOf("samai", "kick"), [0, 5, 6]);
+    assert.deepEqual(stepsOf("samai", "snare"), [3, 7]);
+  });
+
+  test("a beat can count its time signature in another way", function (assert) {
+    const misra = BEATS.find(({ id }) => id === "misra-chapu");
+
+    assert.strictEqual(misra?.hits.map(({ text }) => text).join(" "), "ta ki ta ta ka di mi");
+    assert.deepEqual(
+      misra?.marks.flatMap(({ isBeat }, step) => (isBeat ? [step] : [])),
+      [0, 3, 5],
+    );
+  });
+
   test("bars know how they are counted", function (assert) {
     const { bars, marks } = layoutBars(["4/4", "7/8", "7/8"], 2);
     const seven = marks.slice(8, 15);

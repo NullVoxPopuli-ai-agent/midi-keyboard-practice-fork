@@ -58,6 +58,7 @@ export interface LaneNote {
   /** In steps. It goes on when the beat repeats. */
   time: number;
   look: "coming" | "missed";
+  text?: string;
 }
 
 /** The other ones have a message that says more */
@@ -171,7 +172,7 @@ export class BeatSession {
     const notes: LaneNote[] = [];
 
     for (let start = Math.floor(from / length) * length; start < to; start += length) {
-      for (const { step, drum } of hits) {
+      for (const { step, drum, text } of hits) {
         const time = start + step;
         const result = this.#results.get(keyOf(time, drum));
         const isPlayed = this.isPlaying && this.mode === "listen" && time <= this.position;
@@ -179,7 +180,7 @@ export class BeatSession {
         if (time < from || time >= to || isPlayed) continue;
 
         if (!result || result === "missed") {
-          notes.push({ drum, time, look: result ? "missed" : "coming" });
+          notes.push({ drum, time, text, look: result ? "missed" : "coming" });
         }
       }
     }

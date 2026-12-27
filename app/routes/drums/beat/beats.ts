@@ -4,10 +4,37 @@ import { type Bar, layoutBars, type Mark, METERS, type Signature, stepsPerBar } 
 
 import type { Hit } from "#utils/beat-engine.ts";
 
+interface Source {
+  name: string;
+  url: string;
+}
+
+const SOURCES = {
+  aksak: { name: "Aksak, Wikipedia", url: "https://en.wikipedia.org/wiki/Aksak" },
+  bell: { name: "Bell pattern, Wikipedia", url: "https://en.wikipedia.org/wiki/Bell_pattern" },
+  clave: {
+    name: "Clave patterns of the tunes library",
+    url: "https://docs.rs/crate/tunes/latest/source/src/sequences/rhythmic/clave.rs",
+  },
+  dumTek: {
+    name: "Rhythm diagrams, Baba Yaga Music",
+    url: "https://www.babayagamusic.com/Music/oriental-dance-rhythm-diagrams-and-descriptions.htm",
+  },
+  konnakol: { name: "Konnakol, Wikipedia", url: "https://en.wikipedia.org/wiki/Konnakol" },
+  maqsum: { name: "Maqsoum, Wikipedia", url: "https://en.wikipedia.org/wiki/Maqsoum" },
+  mora: {
+    name: "David Nelson, Karnatak Tala",
+    url: "https://music.arts.uci.edu/abauer/148_2018/readings/Nelson_Karnatak_Tala_India_Garland.pdf",
+  },
+  tala: { name: "Tala, Wikipedia", url: "https://en.wikipedia.org/wiki/Tala_(music)" },
+} satisfies Record<string, Source>;
+
 export interface Beat {
   id: string;
   name: string;
   tip: string;
+  /** Where the pattern is written down, for the ones from a tradition */
+  source?: Source;
   /** Quarter notes per minute, in each time signature */
   tempo: number;
   /** 2 is eighth notes, 3 is triplets, 4 is sixteenth notes */
@@ -26,20 +53,58 @@ export interface Beat {
 /** One text for each drum, where `x` is a hit. Spaces and `|` are only there to read it. */
 type Lines = Partial<Record<Drum, string>>;
 
-type Options = Pick<Beat, "id" | "name" | "tip" | "tempo" | "stepsPerQuarter"> & {
-  /** 4/4 when there is none */
-  signature?: Signature;
-  lines: Lines;
+/**
+ * The pad for each spoken sound. Traditions have no rule for this, so it was made for these pads:
+ * low sounds of the real drums are on low pads.
+ */
+const SPOKEN: Record<string, Drum> = {
+  // konnakol, from the south of India
+  ta: "snare",
+  ka: "closed-hat",
+  ki: "closed-hat",
+  gi: "closed-hat",
+  di: "low-tom",
+  mi: "high-tom",
+  na: "high-tom",
+  tam: "kick",
+  thom: "kick",
+  // the low and the high sound of Arabic and Turkish drums
+  dum: "kick",
+  tek: "snare",
 };
 
-function beat({ lines, signature = "4/4", ...about }: Options): Beat {
+function readPhrase(phrase: string) {
+  const sounds = phrase.replaceAll("|", " ").trim().split(/\s+/);
+
+  return {
+    length: sounds.length,
+    hits: sounds.flatMap((text, step): Hit[] => {
+      const drum = SPOKEN[text];
+
+      return drum ? [{ step, drum, text }] : [];
+    }),
+  };
+}
+
+type Options = Pick<Beat, "id" | "name" | "tip" | "source" | "tempo" | "stepsPerQuarter"> & {
+  /** 4/4 when there is none */
+  signature?: Signature;
+  /** When the time signature is not counted in the usual way */
+  groups?: readonly number[];
+  lines?: Lines;
+  /** Spoken sounds, one for each step, where `-` is a rest */
+  phrase?: string;
+};
+
+function beat({ lines = {}, phrase = "", signature = "4/4", groups, ...about }: Options): Beat {
+  const spoken = readPhrase(phrase);
   const parts = DRUMS.flatMap(({ id }) => {
     const steps = lines[id]?.replaceAll(/[\s|]/g, "");
 
     return steps ? [{ drum: id, steps }] : [];
   });
 
-  const length = Math.max(...parts.map(({ steps }) => steps.length));
+  const length = Math.max(phrase ? spoken.length : 0, ...parts.map(({ steps }) => steps.length));
   const barCount = Math.ceil(length / stepsPerBar(METERS[signature], about.stepsPerQuarter));
 
   return {
@@ -47,11 +112,13 @@ function beat({ lines, signature = "4/4", ...about }: Options): Beat {
     ...layoutBars(
       Array.from({ length: barCount }, () => signature),
       about.stepsPerQuarter,
+      groups,
     ),
     hits: parts
       .flatMap(({ drum, steps }) =>
-        [...steps].flatMap((mark, step) => (mark === "x" ? [{ step, drum }] : [])),
+        [...steps].flatMap((mark, step): Hit[] => (mark === "x" ? [{ step, drum }] : [])),
       )
+      .concat(spoken.hits)
       .sort((a, b) => a.step - b.step),
   };
 }
@@ -236,7 +303,8 @@ const ODD_TIMES = [
   beat({
     id: "seven",
     name: "Seven",
-    tip: "Count 1 2, 1 2, 1 2 3. The last group is longer.",
+    tip: "Count 1 2, 1 2, 1 2 3, like in the Bulgarian rachenitsa.",
+    source: SOURCES.aksak,
     tempo: 80,
     signature: "7/8",
     stepsPerQuarter: 2,
@@ -250,6 +318,7 @@ const ODD_TIMES = [
     id: "nine",
     name: "Nine",
     tip: "Count 1 2, 1 2, 1 2, 1 2 3, like in Turkish and Balkan dances.",
+    source: SOURCES.aksak,
     tempo: 80,
     signature: "9/8",
     stepsPerQuarter: 2,
@@ -350,11 +419,204 @@ const METAL = [
   }),
 ];
 
+/** The spoken rhythms of Carnatic music, from the south of India */
+const KONNAKOL = [
+  beat({
+    id: "adi-tala",
+    name: "Adi tala",
+    tip: "Say it while you play. The most common tala has 8 beats, 4 + 2 + 2, here with four syllables on each.",
+    source: SOURCES.tala,
+    tempo: 60,
+    stepsPerQuarter: 4,
+    phrase:
+      "ta ka di mi  ta ka di mi  ta ka di mi  ta ka di mi | ta ka di mi  ta ka di mi  ta ka di mi  ta ka di mi",
+  }),
+  beat({
+    id: "tisra",
+    name: "Tisra",
+    tip: "Three syllables on each beat.",
+    source: SOURCES.tala,
+    tempo: 70,
+    stepsPerQuarter: 3,
+    phrase: "ta ki ta  ta ki ta  ta ki ta  ta ki ta",
+  }),
+  beat({
+    id: "khanda-chapu",
+    name: "Khanda chapu",
+    tip: "Five, counted as 2 + 3.",
+    source: SOURCES.tala,
+    tempo: 80,
+    signature: "5/8",
+    stepsPerQuarter: 2,
+    phrase: "ta ka  ta ki ta",
+  }),
+  beat({
+    id: "misra-chapu",
+    name: "Misra chapu",
+    tip: "Seven, counted as 3 + 2 + 2.",
+    source: SOURCES.tala,
+    tempo: 80,
+    signature: "7/8",
+    groups: [3, 2, 2],
+    stepsPerQuarter: 2,
+    phrase: "ta ki ta  ta ka  di mi",
+  }),
+  beat({
+    id: "sankirna",
+    name: "Sankirna",
+    tip: "Nine: four, and then five as 2 + 3.",
+    source: SOURCES.tala,
+    tempo: 80,
+    signature: "9/8",
+    groups: [4, 2, 3],
+    stepsPerQuarter: 2,
+    phrase: "ta ka di mi  ta ka  ta ki ta",
+  }),
+  beat({
+    id: "mora",
+    name: "Mora",
+    tip: "An ending: say a phrase three times, with a gap of two after the first and the second one.",
+    source: SOURCES.mora,
+    tempo: 60,
+    stepsPerQuarter: 4,
+    phrase: "ta ka di na  tam -  ta ka di na  tam -  ta ka di na",
+  }),
+  beat({
+    id: "khanda-nadai",
+    name: "Khanda nadai",
+    tip: "Five even syllables on each beat. Start slowly.",
+    source: SOURCES.konnakol,
+    tempo: 45,
+    stepsPerQuarter: 5,
+    phrase: "ta di gi na thom  ta di gi na thom  ta di gi na thom  ta di gi na thom",
+  }),
+];
+
+const WORLD = [
+  beat({
+    id: "maqsum",
+    name: "Maqsum",
+    tip: "From Egypt. Dum is the low sound of the drum, and tek is the high one at its rim.",
+    source: SOURCES.maqsum,
+    tempo: 90,
+    stepsPerQuarter: 4,
+    phrase: "dum - tek -  - - tek -  dum - - -  tek - - -",
+  }),
+  beat({
+    id: "baladi",
+    name: "Baladi",
+    tip: "Like Maqsum, but it starts with two dums.",
+    source: SOURCES.maqsum,
+    tempo: 85,
+    stepsPerQuarter: 4,
+    phrase: "dum - dum -  - - tek -  dum - - -  tek - - -",
+  }),
+  beat({
+    id: "son-clave",
+    name: "Son clave",
+    tip: "From Cuba, 3-2: the clap is the clave. The kick on each beat is added, to feel the pulse.",
+    source: SOURCES.clave,
+    tempo: 80,
+    stepsPerQuarter: 4,
+    lines: {
+      clap: "x--x --x- --x- x---",
+      kick: "x--- x--- x--- x---",
+    },
+  }),
+  beat({
+    id: "rumba-clave",
+    name: "Rumba clave",
+    tip: "Like Son clave, but the third clap comes one sixteenth note later.",
+    source: SOURCES.clave,
+    tempo: 80,
+    stepsPerQuarter: 4,
+    lines: {
+      clap: "x--x ---x --x- x---",
+      kick: "x--- x--- x--- x---",
+    },
+  }),
+  beat({
+    id: "bossa-nova-clave",
+    name: "Bossa nova clave",
+    tip: "Like Son clave, but the last clap comes one sixteenth note later.",
+    source: SOURCES.clave,
+    tempo: 80,
+    stepsPerQuarter: 4,
+    lines: {
+      clap: "x--x --x- --x- -x--",
+      kick: "x--- x--- x--- x---",
+    },
+  }),
+  beat({
+    id: "bembe",
+    name: "Bembé bell",
+    tip: "A bell pattern from West Africa and Cuba, here on the hat. The kick is added, to feel the four beats.",
+    source: SOURCES.bell,
+    tempo: 100,
+    signature: "12/8",
+    stepsPerQuarter: 2,
+    lines: {
+      "closed-hat": "x-x -xx -x- x-x",
+      kick: "x-- x-- x-- x--",
+    },
+  }),
+  beat({
+    id: "karsilama",
+    name: "Karsilama",
+    tip: "A Turkish dance: three short groups and a long one.",
+    source: SOURCES.dumTek,
+    tempo: 90,
+    signature: "9/8",
+    stepsPerQuarter: 2,
+    phrase: "dum -  tek -  dum -  tek tek tek",
+  }),
+  beat({
+    id: "samai",
+    name: "Samai",
+    tip: "From Arabic and Turkish classical music: ten, counted as 3 + 2 + 2 + 3.",
+    source: SOURCES.dumTek,
+    tempo: 80,
+    signature: "10/8",
+    stepsPerQuarter: 2,
+    phrase: "dum - -  tek -  dum dum  tek - -",
+  }),
+  beat({
+    id: "paidushko",
+    name: "Paidushko",
+    tip: "A Bulgarian dance in 2 + 3. Only the groups are traditional, not the drum part.",
+    source: SOURCES.aksak,
+    tempo: 80,
+    signature: "5/8",
+    stepsPerQuarter: 2,
+    lines: {
+      "closed-hat": "-x -xx",
+      snare: "-- x--",
+      kick: "x- ---",
+    },
+  }),
+  beat({
+    id: "gankino",
+    name: "Gankino",
+    tip: "A Bulgarian dance in 2 + 2 + 3 + 2 + 2. Only the groups are traditional, not the drum part.",
+    source: SOURCES.aksak,
+    tempo: 80,
+    signature: "11/8",
+    stepsPerQuarter: 2,
+    lines: {
+      "closed-hat": "-x -x -xx -x -x",
+      snare: "-- -- x-- -- --",
+      kick: "x- x- --- x- x-",
+    },
+  }),
+];
+
 /** Each group goes from easy to hard */
 export const BEAT_GROUPS = [
   { name: "Basics", beats: BASICS },
   { name: "Other times", beats: ODD_TIMES },
   { name: "Metal", beats: METAL },
+  { name: "Konnakol", beats: KONNAKOL },
+  { name: "World", beats: WORLD },
 ];
 
 export const BEATS = BEAT_GROUPS.flatMap(({ beats }) => beats);

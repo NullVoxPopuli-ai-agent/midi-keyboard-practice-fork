@@ -194,6 +194,15 @@ module("Application | drums", function (hooks) {
     assert.dom("[data-test-scroll]").doesNotExist("the grid does not scroll");
   });
 
+  test("konnakol shows its syllables, and where they are from", async function (assert) {
+    await visit("/drums");
+    await click(control("a", "Konnakol"));
+    await click(control("button", "Grid"));
+    assert.dom("[data-test-hit]").exists({ count: 32 });
+    assert.dom("[data-test-hit='snare']").hasText("ta");
+    assert.dom("[data-test-source]").hasAttribute("title", "Tala, Wikipedia");
+  });
+
   test("other pads can be set by hitting them", async function (assert) {
     await visit("/drums/kick-and-snare");
     await hit(50);

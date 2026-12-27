@@ -245,7 +245,18 @@ export class BeatPage extends Component<Signature> {
         <div class="about">
           <h1 class="title">{{@beat.name}}</h1>
           <strong class="signature" data-test-signature>{{this.session.bar.signature}}</strong>
-          <p class="tip">{{@beat.tip}}</p>
+          <p class="tip">
+            {{@beat.tip}}
+            {{#if @beat.source}}
+              <a
+                href={{@beat.source.url}}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={{@beat.source.name}}
+                data-test-source
+              >Source</a>
+            {{/if}}
+          </p>
         </div>
 
         <div class={{if (eq this.view "lanes") "lanes" "grid"}}>
@@ -411,6 +422,10 @@ export class BeatPage extends Component<Signature> {
       .signature {
         font-size: 1.5rem;
         color: var(--app-accent-2);
+      }
+
+      .tip a {
+        color: inherit;
       }
 
       .tip,

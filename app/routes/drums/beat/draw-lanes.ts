@@ -35,6 +35,8 @@ const GUTTER = 48;
 /** Fast notes are lower, so that there is room between them */
 const LARGEST_NOTE_HEIGHT = 18;
 const NOTE_GAP = 4;
+/** So that the text fits. Spoken sounds that follow each other are mostly in different lanes. */
+const SPOKEN_NOTE_HEIGHT = 16;
 const TARGET_HEIGHT = 26;
 
 /** Room between a note and the edge of its lane */
@@ -119,14 +121,16 @@ export function drawLanes(
     context.globalAlpha = 1;
   });
 
-  for (const { drum, time, look } of session.notesBetween(from, to)) {
+  context.font = "700 14px ui-sans-serif, sans-serif";
+
+  for (const { drum, time, look, text } of session.notesBetween(from, to)) {
     const pad = DRUMS.findIndex(({ id }) => id === drum);
     const lane = pads.indexOf(pad);
     const color = look === "missed" ? COLORS.missed : DRUMS[pad]?.color;
 
     if (!color) continue;
 
-    drawBox(lane, yOf(time), noteHeight);
+    drawBox(lane, yOf(time), text ? Math.max(noteHeight, SPOKEN_NOTE_HEIGHT) : noteHeight);
 
     if (look === "missed") {
       context.strokeStyle = color;
@@ -137,6 +141,11 @@ export function drawLanes(
       context.shadowBlur = 12;
       context.fill();
       context.shadowBlur = 0;
+
+      if (text) {
+        context.fillStyle = COLORS.background;
+        context.fillText(text, leftOf(lane + 0.5), yOf(time) + 5);
+      }
     }
   }
 
