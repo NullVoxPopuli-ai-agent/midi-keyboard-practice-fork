@@ -17,7 +17,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   Hit the pads of notes in the same row together.
   The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.
   There are basic beats, metal beats, and beats in 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8. The challenge plays random rhythms in random time signatures, at one tempo.
-  The pads are expected to send the notes 36 to 43. If yours do not, hit each pad once in Pads.
+  The pads are expected to send the notes 36 to 43. If yours do not, hit each pad once in Pads. The order of the lanes can be changed there too.
 - **Screen**: it stays on while you play, until 10 minutes after the last note.
 - **Range**: press the first and the last key of your controller once.
   Each song, track, and part then shows if it fits on those keys.
