@@ -59,6 +59,42 @@ module("Application | fundamentals", function (hooks) {
     assert.strictEqual(litKeys().length, 3, "there is a new question");
   });
 
+  test("the root is marked in every octave", async function (assert) {
+    const roots = () =>
+      new Set(
+        findAll("[data-midi][data-root]").map((key) => Number(key.getAttribute("data-midi")) % 12),
+      );
+    const noteRoots = () => findAll("main li [data-root]").length;
+
+    await visit("/fundamentals/notes");
+    assert.deepEqual([...roots()], [], "a note to find has no root");
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "3");
+    assert.deepEqual([...roots()], [3]);
+    assert.dom("[data-midi='51']").hasAria("label", "D♯3, root");
+    assert.dom("[data-midi='63']").hasAttribute("data-root");
+    assert.strictEqual(noteRoots(), 3, "the first, the highest, and the last note");
+
+    await visit("/fundamentals/progressions");
+    await fillIn("select", "0");
+    assert.deepEqual([...roots()], [0]);
+    assert.strictEqual(noteRoots(), 0, "the names are hidden");
+    await click(checkbox("Show the keys"));
+    assert.strictEqual(noteRoots(), 4, "one in each chord");
+
+    for (const key of litKeys()) await controller.press(key);
+    assert.deepEqual([...roots()], [5], "the root of the second chord, which is F");
+  });
+
+  test("by ear, the root of an inversion is a part of the answer", async function (assert) {
+    await visit("/fundamentals/chords");
+    await click(checkbox("By ear"));
+    assert.dom("[data-midi][data-root]").exists();
+    await click(checkbox("Inversions"));
+    assert.dom("[data-midi][data-root]").doesNotExist();
+  });
+
   test("the keys light up after three mistakes", async function (assert) {
     await visit("/fundamentals/notes");
     await fillIn("select", "0");

@@ -2,7 +2,7 @@ import { cached, tracked } from "@glimmer/tracking";
 import { associateDestroyableChild, registerDestructor } from "@ember/destroyable";
 import { trackedMap, trackedSet } from "@ember/reactive/collections";
 
-import { noteName } from "#utils/notes.ts";
+import { noteName, pitchClass } from "#utils/notes.ts";
 import { nameKeys } from "#utils/theory.ts";
 
 import { type Drill, isPlayable, type Question, questionsFor } from "./drills.ts";
@@ -253,6 +253,19 @@ export class DrillSession {
   get isTitleHidden() {
     return this.isByEar && !this.progress?.isDone;
   }
+
+  /** The pitch class of the root in the current step, unless the user has to find it by ear */
+  get root() {
+    const { progress } = this;
+
+    if (!progress || (this.isTitleHidden && this.hasExtra && this.drill.hidesRoot)) return;
+
+    const { steps } = progress.question;
+
+    return (steps[progress.step] ?? steps.at(-1))?.root;
+  }
+
+  isRoot = (midi: number) => pitchClass(midi) === this.root;
 
   /** What was wrong with the last chord */
   get feedback() {

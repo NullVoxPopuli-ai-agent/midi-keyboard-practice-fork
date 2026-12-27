@@ -10,6 +10,7 @@ html.theme-dark {
   --app-line: #1f2d4d;
   --app-accent: #22e6ff;
   --app-accent-2: #ff3dc8;
+  --app-root: #ffc933;
 
   --color-text: #dbe7ff;
   --color-primary: var(--app-accent);

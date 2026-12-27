@@ -8,6 +8,8 @@ import { ToggleButton } from "nvp.ui/toggle-button";
 
 import { PageHeader } from "#components/page-header.gts";
 import { Piano } from "#components/piano.gts";
+import { RootMark } from "#components/root-mark.gts";
+import { pitchClass } from "#utils/notes.ts";
 import { describeRange } from "#utils/range.ts";
 import { rootsOf, toneName } from "#utils/theory.ts";
 
@@ -52,9 +54,13 @@ export class DrillPage extends Component<Signature> {
     return this.args.drill.items.length > 1;
   }
 
+  get hasRoot() {
+    return this.session.root !== undefined;
+  }
+
   isOn = (name: string) => this.session.items.has(name);
 
-  isRoot = (pitch: number) => this.session.rootPitch === pitch;
+  isChosenRoot = (pitch: number) => this.session.rootPitch === pitch;
 
   chooseRoot = (event: Event) => {
     if (!(event.target instanceof HTMLSelectElement)) return;
@@ -69,11 +75,14 @@ export class DrillPage extends Component<Signature> {
   isCurrent = (index: number) => index === this.session.progress?.step;
 
   /** The names of keys are the answer, so they show after the step, or as help */
-  textOf = (step: Step, index: number) => {
+  notesOf = (step: Step, index: number) => {
     const isShown = this.isPast(index) || (this.session.isHelping && !this.session.isTitleHidden);
-    const names = isShown ? step.names.join(" ") : HIDDEN;
+    const isRoot = (key: number) => pitchClass(key) === step.root;
 
-    return step.label ? `${step.label}: ${names}` : names;
+    if (isShown) return step.names.map((name, i) => ({ name, isRoot: isRoot(step.keys[i] ?? -1) }));
+
+    // in a scale, the place of the root is no secret, but in a chord it is a part of the answer
+    return [{ name: HIDDEN, isRoot: step.keys.length === 1 && step.keys.some(isRoot) }];
   };
 
   <template>
@@ -106,7 +115,7 @@ export class DrillPage extends Component<Signature> {
             <select {{on "change" this.chooseRoot}}>
               <option value="">Any</option>
               {{#each this.roots as |root|}}
-                <option value={{root.pitch}} selected={{this.isRoot root.pitch}}>
+                <option value={{root.pitch}} selected={{this.isChosenRoot root.pitch}}>
                   {{root.name}}
                 </option>
               {{/each}}
@@ -160,12 +169,24 @@ export class DrillPage extends Component<Signature> {
                 class="step"
                 data-past={{this.isPast index}}
                 data-current={{this.isCurrent index}}
-              >{{this.textOf step index}}</li>
+              >
+                {{#if step.label}}<span>{{step.label}}:</span>{{/if}}
+                {{#each (this.notesOf step index) as |note|}}
+                  <span class="note" data-root={{note.isRoot}}>
+                    {{~note.name~}}
+                    {{~#if note.isRoot}}<RootMark />{{/if~}}
+                  </span>
+                {{/each}}
+              </li>
             {{/each}}
           </ol>
 
           {{! Always there, so that screen readers read it and the page does not move }}
           <p class="feedback" role="status" data-test-feedback>{{this.session.feedback}}</p>
+
+          {{#if this.hasRoot}}
+            <p class="legend"><RootMark /> Root note</p>
+          {{/if}}
 
           <div class="actions">
             <Button @onClick={{this.session.hear}}>Hear it</Button>
@@ -191,6 +212,7 @@ export class DrillPage extends Component<Signature> {
           @keys={{this.keyboard.range}}
           @reach={{this.keyboard.range}}
           @keyState={{this.session.keyState}}
+          @isRoot={{this.session.isRoot}}
           @onPress={{this.midi.press}}
           @onRelease={{this.midi.release}}
         />
@@ -294,7 +316,29 @@ export class DrillPage extends Component<Signature> {
         padding: 0.35rem 0.6rem;
         border: 1px solid var(--app-line);
         border-radius: 0.25rem;
-        text-align: center;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.4rem;
+      }
+
+      .note {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+
+      .note[data-root] {
+        color: var(--app-root);
+        font-weight: 700;
+      }
+
+      .legend {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin: 0;
+        color: var(--app-root);
       }
 
       .step[data-current] {

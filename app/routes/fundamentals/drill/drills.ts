@@ -1,3 +1,4 @@
+import { pitchClass } from "#utils/notes.ts";
 import { isInRange, type NoteRange } from "#utils/range.ts";
 import {
   bestRoot,
@@ -25,6 +26,8 @@ export interface Step {
   keys: readonly number[];
   /** The names of the keys, in the same order */
   names: readonly string[];
+  /** The pitch class of the root: 0 is C. A single note to find has none. */
+  root?: number;
   /** For a chord in a progression: "IV" */
   label?: string;
   /** What the keys are together, to use in a sentence: "C major" */
@@ -57,6 +60,8 @@ export interface Drill {
   start: readonly string[];
   /** Names the switch that adds the `extraAsks` */
   extra?: string;
+  /** If the extra questions make the root a part of the answer, when they are asked by ear */
+  hidesRoot?: boolean;
   /** If it makes sense to hear the question instead of reading it */
   isByEar: boolean;
 }
@@ -65,13 +70,14 @@ function toStep(
   root: Root,
   rootMidi: number,
   tones: readonly Tone[],
-  about: Pick<Step, "label" | "chord"> = {},
+  about: Pick<Step, "label" | "chord" | "root"> = {},
 ): Step {
   const sorted = tones.toSorted((a, b) => a.keys - b.keys);
 
   return {
     keys: sorted.map((tone) => rootMidi + tone.keys),
     names: sorted.map((tone) => toneNameAt(root, rootMidi, tone)),
+    root: pitchClass(rootMidi),
     ...about,
   };
 }
@@ -154,7 +160,11 @@ const askProgression =
     const steps = chords.map((chord) => {
       previous = previous ? closestVoicing(chord.tones, previous) : chord.tones;
 
-      const step = toStep(root, midi, previous, { label: chord.numeral });
+      const step = toStep(root, midi, previous, {
+        label: chord.numeral,
+        // the root of this chord, and not of the key
+        root: pitchClass(midi + (chord.tones[0]?.keys ?? 0)),
+      });
 
       return { ...step, chord: `${chord.numeral} (${nameKeys(step.keys) ?? ""})` };
     });
@@ -195,6 +205,7 @@ export const DRILLS: readonly Drill[] = [
     })),
     start: ["Major", "Minor"],
     extra: "Inversions",
+    hidesRoot: true,
     isByEar: true,
   },
   {
