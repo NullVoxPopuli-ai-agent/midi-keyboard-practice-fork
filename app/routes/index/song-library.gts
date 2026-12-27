@@ -10,6 +10,7 @@ import { StatusBar } from "nvp.ui/status-bar";
 
 import { FitBadge } from "#components/fit-badge.gts";
 import { Icon } from "#components/icon.gts";
+import { MIDI_FILES, MidiDrop } from "#components/midi-drop.gts";
 import { PageHeader } from "#components/page-header.gts";
 import { formatTime } from "#utils/time.ts";
 
@@ -27,6 +28,7 @@ export class SongLibrary extends Component {
 
   <template>
     <PageHeader />
+    <MidiDrop />
 
     <main class="library">
       <h1 class="intro">Pick a song. Playback waits until you press the right key.</h1>
@@ -74,12 +76,9 @@ export class SongLibrary extends Component {
         </StatusBar>
       {{/if}}
 
-      <FileDrop
-        @accept=".mid,.midi,.kar,audio/midi,audio/x-midi"
-        @multiple={{true}}
-        @onFiles={{this.library.add}}
-      >
-        Drop MIDI files here, or click to choose them. They stay in this browser.
+      <FileDrop @accept={{MIDI_FILES}} @multiple={{true}} @onFiles={{this.library.add}}>
+        Drop MIDI files anywhere on this page, or click here to choose them. They stay in this
+        browser.
       </FileDrop>
     </main>
 

@@ -4,7 +4,7 @@ Practice getting used to finger movements on MIDI keyboards.
 
 Notes fall toward the keys, and playback waits until you press the right ones.
 
-- **Songs**: "Carol of the Bells" and "Korobeiniki" (the Tetris theme) are built in. Drop other MIDI files on the start page. They stay in your browser.
+- **Songs**: "Carol of the Bells" and "Korobeiniki" (the Tetris theme) are built in. Drop other MIDI files anywhere on the song list, or on an open song. They stay in your browser.
 - **Parts**: for each track, choose Practice (you play it), Listen (the app plays it), or Off.
   Then choose the bars, or one of the named parts of the song.
 - **Loops**: drag the two handles on the progress bar to repeat a part of the song. They snap to the bar lines.
