@@ -20,7 +20,7 @@ import { onSpace } from "#utils/on-space.ts";
 import { readSetting, writeSetting } from "#utils/storage.ts";
 
 import { BeatGrid } from "./beat-grid.gts";
-import { type Beat, BEATS } from "./beats.ts";
+import { type Beat, BEAT_GROUPS } from "./beats.ts";
 import { CHALLENGE_ID, createChallenge } from "./challenge.ts";
 import { drawLanes } from "./draw-lanes.ts";
 import { DrumPads } from "./drum-pads.gts";
@@ -33,6 +33,8 @@ import type MidiService from "#services/midi.ts";
 import type PadsService from "#services/pads.ts";
 
 const signatureOf = (beat: Beat) => beat.bars[0]?.signature;
+
+const firstIdOf = (beats: readonly Beat[]) => beats[0]?.id;
 
 const MODES: readonly { id: Mode; name: string }[] = [
   { id: "wait", name: "Wait for me" },
@@ -72,6 +74,13 @@ export class BeatPage extends Component<Signature> {
     });
   }
 
+  isInGroup = (beats: readonly Beat[]) => beats.includes(this.args.beat);
+
+  /** The beats of the same group. A challenge has none. */
+  get siblings() {
+    return BEAT_GROUPS.find(({ beats }) => this.isInGroup(beats))?.beats ?? [];
+  }
+
   /** The tempo stays, so that only the rhythms are new */
   renew = () => this.session.load(createChallenge());
 
@@ -101,19 +110,30 @@ export class BeatPage extends Component<Signature> {
         @onKeyboardClose={{this.session.forgetUnknownNote}}
       />
 
-      <nav class="beats" aria-label="Beats">
-        {{#each this.beats key="id" as |beat|}}
-          <LinkTo @route="drums.beat" @model={{beat.id}} class="nvp__button beat">
-            {{beat.name}}
-            {{#if (not (eq (signatureOf beat) "4/4"))}}
-              <small class="odd">{{signatureOf beat}}</small>
-            {{/if}}
-          </LinkTo>
+      <nav class="beats groups" aria-label="Kinds of beats">
+        {{#each this.groups key="name" as |group|}}
+          <LinkTo
+            @route="drums.beat"
+            @model={{firstIdOf group.beats}}
+            class="group"
+            data-current={{this.isInGroup group.beats}}
+          >{{group.name}}</LinkTo>
         {{/each}}
-        <LinkTo @route="drums.beat" @model={{CHALLENGE_ID}} class="nvp__button beat challenge">
-          Challenge
-        </LinkTo>
+        <LinkTo @route="drums.beat" @model={{CHALLENGE_ID}} class="group">Challenge</LinkTo>
       </nav>
+
+      {{#if this.siblings.length}}
+        <nav class="beats" aria-label="Beats in this group">
+          {{#each this.siblings key="id" as |beat|}}
+            <LinkTo @route="drums.beat" @model={{beat.id}} class="nvp__button beat">
+              {{beat.name}}
+              {{#if (not (eq (signatureOf beat) "4/4"))}}
+                <small class="odd">{{signatureOf beat}}</small>
+              {{/if}}
+            </LinkTo>
+          {{/each}}
+        </nav>
+      {{/if}}
 
       <div class="controls">
         <Button @variant="primary" @onClick={{this.session.togglePlaying}}>
@@ -270,8 +290,21 @@ export class BeatPage extends Component<Signature> {
         opacity: 0.7;
       }
 
-      .challenge {
+      .groups {
+        gap: 1.5rem;
+      }
+
+      .group {
+        padding-bottom: 0.15rem;
+        border-bottom: 2px solid transparent;
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .group[data-current],
+      .group:global(.active) {
         border-color: var(--app-accent-2);
+        color: var(--app-accent-2);
       }
 
       .controls {
@@ -421,7 +454,7 @@ export class BeatPage extends Component<Signature> {
     </style>
   </template>
 
-  beats = BEATS;
+  groups = BEAT_GROUPS;
   modes = MODES;
   views = VIEWS;
 }

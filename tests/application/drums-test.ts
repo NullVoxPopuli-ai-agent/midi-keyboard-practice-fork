@@ -118,6 +118,16 @@ module("Application | drums", function (hooks) {
     assert.dom("[data-test-feedback]").hasText("1", "it counts in, because it does not wait");
   });
 
+  test("the beats are in groups", async function (assert) {
+    await visit("/drums");
+    assert.dom("[aria-label='Beats in this group']").includesText("Rock");
+
+    await click(control("a", "Metal"));
+    assert.strictEqual(currentURL(), "/drums/heavy-metal");
+    assert.dom("[aria-label='Beats in this group']").includesText("Blast beat");
+    assert.dom("[aria-label='Beats in this group']").doesNotIncludeText("Four on the floor");
+  });
+
   test("other pads can be set by hitting them", async function (assert) {
     await visit("/drums/kick-and-snare");
     await hit(50);
