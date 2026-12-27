@@ -1,5 +1,5 @@
 import Component from "@glimmer/component";
-import { cached } from "@glimmer/tracking";
+import { cached, tracked } from "@glimmer/tracking";
 import { LinkTo } from "@ember/routing";
 import { service } from "@ember/service";
 
@@ -8,6 +8,7 @@ import ArrowBackSvg from "@material-symbols/svg-600/outlined/arrow_back.svg";
 import FullscreenSvg from "@material-symbols/svg-600/outlined/fullscreen.svg";
 import PauseSvg from "@material-symbols/svg-600/outlined/pause-fill.svg";
 import PlaySvg from "@material-symbols/svg-600/outlined/play_arrow-fill.svg";
+import SheetSvg from "@material-symbols/svg-600/outlined/queue_music.svg";
 import RemoveSvg from "@material-symbols/svg-600/outlined/remove.svg";
 import RepeatSvg from "@material-symbols/svg-600/outlined/repeat.svg";
 import StopSvg from "@material-symbols/svg-600/outlined/stop-fill.svg";
@@ -27,11 +28,13 @@ import { RangeInput } from "#components/range-input.gts";
 import { noteName } from "#utils/notes.ts";
 import { describeRange } from "#utils/range.ts";
 import { toTime } from "#utils/song.ts";
+import { readSetting, writeSetting } from "#utils/storage.ts";
 import { formatTime } from "#utils/time.ts";
 
 import { FallingNotes } from "./falling-notes.gts";
 import { PartsDialog } from "./parts-dialog.gts";
 import { PracticeSession } from "./session.ts";
+import { SheetMusic } from "./sheet-music.gts";
 
 import type Owner from "@ember/owner";
 import type AudioService from "#services/audio.ts";
@@ -43,6 +46,7 @@ export interface Signature {
   Args: { song: Song };
 }
 
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 const noteNames = (notes: readonly number[]) =>
   notes
@@ -96,6 +100,8 @@ export class Player extends Component<Signature> {
 
   session: PracticeSession;
 
+  @tracked showsSheet = readSetting("shows-sheet", false, isBoolean);
+
   constructor(owner: Owner, args: Signature["Args"]) {
     super(owner, args);
     this.session = new PracticeSession(this, args.song, {
@@ -104,6 +110,11 @@ export class Player extends Component<Signature> {
       midi: this.midi,
     });
   }
+
+  toggleSheet = () => {
+    this.showsSheet = !this.showsSheet;
+    writeSetting("shows-sheet", this.showsSheet);
+  };
 
   /** All keys of the controller, and all keys that the song needs */
   @cached
@@ -212,6 +223,12 @@ export class Player extends Component<Signature> {
 
         <div class="menu">
           <ToggleButton
+            aria-label="Sheet music"
+            @tooltip="Show the sheet music"
+            @pressed={{this.showsSheet}}
+            @onClick={{this.toggleSheet}}
+          ><Icon @svg={{SheetSvg}} /></ToggleButton>
+          <ToggleButton
             aria-label="Repeat"
             @tooltip="Repeat the selected bars"
             @pressed={{this.session.isLooping}}
@@ -286,6 +303,10 @@ export class Player extends Component<Signature> {
           @onRelease={{this.midi.release}}
         />
       </div>
+
+      {{#if this.showsSheet}}
+        <SheetMusic @session={{this.session}} />
+      {{/if}}
     </div>
 
     <style scoped>

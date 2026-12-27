@@ -9,6 +9,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   Then choose the bars, or one of the named parts of the song.
 - **Loops**: drag the two handles on the progress bar to repeat a part of the song. They snap to the bar lines.
 - **Chords**: hold all keys of a chord together. A key that you let go before that has to be pressed again.
+- **Sheet music**: the button next to Repeat shows it under the keyboard. It follows the song, and also works for your own MIDI files.
 - **Fundamentals**: drills for notes, intervals, chords, scales, arpeggios, and chord progressions.
   They only ask for keys that your controller has. You can also do most of them by ear.
 - **Screen**: it stays on while you play, until 10 minutes after the last note.
@@ -24,6 +25,7 @@ Without a controller, you can click the keys on the screen.
 - `app/utils/song`: reads a MIDI file into tracks, bars, and named parts.
 - `app/utils/range`: compares notes with the keys of the controller.
 - `app/utils/practice-engine`: decides what plays and where playback waits. It has no clock and no sound, so tests can step through it.
+- `app/utils/notation`: turns the notes of a MIDI file into note values, rests, and ties. [VexFlow](https://vexflow.com) draws them.
 - `app/utils/synth`: the piano sound, made with Web Audio.
 - `app/utils/theory`: how intervals, chords, and scales are built, and how their notes are written.
 - `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.

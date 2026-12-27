@@ -46,7 +46,8 @@
     "ember-page-title": "^9.1.0",
     "ember-source": "~7.4.2",
     "midi-file": "^1.2.4",
-    "nvp.ui": "^0.32.0"
+    "nvp.ui": "^0.32.0",
+    "vexflow": "^5.12.0"
   },
   "devDependencies": {
     "@babel/core": "^8.1.9",

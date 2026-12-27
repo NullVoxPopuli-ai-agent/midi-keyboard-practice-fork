@@ -25,6 +25,15 @@ export interface Bar {
   end: number;
 }
 
+/** What sheet music shows at the start of a bar */
+export interface Meter {
+  /** The time signature: 3 and 4 for 3/4 */
+  beats: number;
+  unit: number;
+  /** The key signature: the number of sharps, or below zero the number of flats. Not all files have it. */
+  sharps: number | undefined;
+}
+
 /** A named part of the song. Both bars are included. */
 export interface Section {
   name: string;
@@ -37,7 +46,11 @@ export interface Song {
   duration: number;
   tracks: Track[];
   bars: Bar[];
+  /** One for each bar */
+  meters: Meter[];
   sections: Section[];
+  /** How many quarter notes are before a time */
+  toQuarters: (seconds: number) => number;
 }
 
 export class UnreadableMidiError extends Error {
@@ -70,21 +83,23 @@ export function parseSong(bytes: Uint8Array, fallbackTitle: string): Song {
   }
 
   const { events, lastTick } = withAbsoluteTicks(data);
-  const toSeconds = tempoMap(events, ticksPerBeat);
+  const { toSeconds, toTicks } = tempoMap(events, ticksPerBeat);
   const tracks = readTracks(events, toSeconds);
 
   if (tracks.length === 0) {
     throw new UnreadableMidiError("This MIDI file has no notes.");
   }
 
-  const bars = readBars(events, lastTick, ticksPerBeat, toSeconds);
+  const { bars, meters } = readBars(events, lastTick, ticksPerBeat, toSeconds);
 
   return {
     title: readTitle(data) ?? fallbackTitle,
     duration: bars.at(-1)?.end ?? toSeconds(lastTick),
     tracks,
     bars,
+    meters,
     sections: readSections(events, bars, toSeconds),
+    toQuarters: (seconds) => toTicks(seconds) / ticksPerBeat,
   };
 }
 
@@ -133,10 +148,17 @@ function tempoMap(events: TimedEvent[], ticksPerBeat: number) {
     changes.push(current);
   }
 
-  return (tick: number) => {
-    const change = changes.findLast((candidate) => candidate.tick <= tick) ?? initial;
+  return {
+    toSeconds: (tick: number) => {
+      const change = changes.findLast((candidate) => candidate.tick <= tick) ?? initial;
 
-    return change.seconds + (tick - change.tick) * change.secondsPerTick;
+      return change.seconds + (tick - change.tick) * change.secondsPerTick;
+    },
+    toTicks: (seconds: number) => {
+      const change = changes.findLast((candidate) => candidate.seconds <= seconds) ?? initial;
+
+      return change.tick + (seconds - change.seconds) / change.secondsPerTick;
+    },
   };
 }
 
@@ -222,10 +244,14 @@ function readBars(
   lastTick: number,
   ticksPerBeat: number,
   toSeconds: (tick: number) => number,
-): Bar[] {
+) {
   const signatures = events.filter((event) => event.type === "timeSignature");
+  const keys = events.filter((event) => event.type === "keySignature");
   const bars: Bar[] = [];
+  const meters: Meter[] = [];
 
+  let beats = 4;
+  let unit = 4;
   let tick = 0;
   let ticksPerBar = ticksPerBeat * 4;
   let nextSignature = 0;
@@ -235,6 +261,8 @@ function readBars(
 
     while (signature && signature.tick <= tick) {
       ticksPerBar = Math.max(1, (ticksPerBeat * 4 * signature.numerator) / signature.denominator);
+      beats = signature.numerator;
+      unit = signature.denominator;
       signature = signatures[++nextSignature];
     }
 
@@ -242,10 +270,11 @@ function readBars(
     const end = Math.min(tick + ticksPerBar, signature?.tick ?? Infinity);
 
     bars.push({ number: bars.length + 1, start: toSeconds(tick), end: toSeconds(end) });
+    meters.push({ beats, unit, sharps: keys.findLast((event) => event.tick < end)?.key });
     tick = end;
   }
 
-  return bars;
+  return { bars, meters };
 }
 
 function readSections(

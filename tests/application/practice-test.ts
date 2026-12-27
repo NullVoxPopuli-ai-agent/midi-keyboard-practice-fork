@@ -196,6 +196,37 @@ module("Application | practice", function (hooks) {
     assert.dom("input[aria-label='Loop end']").hasValue("8");
   });
 
+  test("the sheet music follows the song", async function (assert) {
+    const cursor = () =>
+      document.querySelector("[data-test-sheet]")?.previousElementSibling?.getAttribute("style");
+
+    await visit("/songs/korobeiniki");
+    assert.dom("[data-test-sheet]").doesNotExist();
+
+    await click(button("Sheet music"));
+    await waitFor("[data-test-sheet] svg");
+
+    const page = document.querySelector("[data-test-sheet] svg");
+    const start = cursor();
+
+    await click(button("Play"));
+    await waitFor(`${NEXT} strong`);
+    await controller.press(76);
+    await controller.release(76);
+    await waitUntil(() => document.querySelector(`${NEXT} strong`)?.textContent === "B4");
+    assert.notStrictEqual(cursor(), start, "the line moves");
+    assert.strictEqual(document.querySelector("[data-test-sheet] svg"), page, "the page stays");
+
+    await click(button("Song"));
+    await click(button("Ending"));
+    await waitUntil(() => document.querySelector("[data-test-sheet] svg") !== page);
+    assert.dom("[data-test-sheet] svg").exists("the page turned");
+
+    await visit("/");
+    await visit("/songs/carol-of-the-bells");
+    assert.dom("[data-test-sheet]").exists("it is still on");
+  });
+
   test("the speed and the position can be changed", async function (assert) {
     await visit("/songs/carol-of-the-bells");
     await click(button("Slower"));
