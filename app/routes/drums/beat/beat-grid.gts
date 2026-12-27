@@ -3,8 +3,6 @@ import { trustHTML } from "@ember/template";
 
 import { type Drum, drumName } from "#utils/drums.ts";
 
-import { BEATS_PER_BAR } from "./beats.ts";
-
 import type { BeatSession } from "./session.ts";
 
 /** From top to bottom, like in sheet music for drums */
@@ -25,41 +23,71 @@ export interface Signature {
   Args: { session: BeatSession };
 }
 
-/** The beat from left to right, with a row for each drum, and a line where playback is */
+/**
+ * The beat from left to right, with a row for each drum, and a line where playback is.
+ *
+ * A challenge is too long for that, so it shows the bar that plays now, and the next one.
+ */
 export class BeatGrid extends Component<Signature> {
-  get steps() {
-    const { length, stepsPerBeat } = this.args.session.beat;
+  /** The first step on the grid, and how many there are */
+  get page() {
+    const { beat, bar, barIndex } = this.args.session;
 
-    return Array.from({ length }, (_, step) => ({
-      isBeat: step % stepsPerBeat === 0,
-      isBar: step > 0 && step % (stepsPerBeat * BEATS_PER_BAR) === 0,
-      label: step % stepsPerBeat === 0 ? ((step / stepsPerBeat) % BEATS_PER_BAR) + 1 : "",
+    if (!beat.isChallenge || !bar) return { start: 0, length: beat.length };
+
+    return { start: bar.start, length: bar.length + (beat.bars[barIndex + 1]?.length ?? 0) };
+  }
+
+  get steps() {
+    const { start, length } = this.page;
+
+    return this.args.session.beat.marks.slice(start, start + length).map((mark, index) => ({
+      ...mark,
+      isSecondBar: mark.isBar && index > 0,
+      // the first bar on the grid always says what it is
+      signature: index === 0 ? this.args.session.bar?.signature : mark.signature,
     }));
   }
 
-  get rows() {
+  /** The rows of a challenge stay the same when the bars change */
+  get drums() {
     const { hits } = this.args.session.beat;
 
-    return ORDER.filter((drum) => hits.some((hit) => hit.drum === drum)).map((drum) => ({
+    return ORDER.filter((drum) => hits.some((hit) => hit.drum === drum));
+  }
+
+  get rows() {
+    const { start, length } = this.page;
+    const hits = this.args.session.beat.hits.filter(
+      ({ step }) => step >= start && step < start + length,
+    );
+
+    return this.drums.map((drum) => ({
       name: drumName(drum),
-      cells: this.steps.map((about, step) => ({
-        ...about,
-        hit: hits.find((hit) => hit.drum === drum && hit.step === step),
+      cells: this.steps.map((mark, index) => ({
+        ...mark,
+        hit: hits.find((hit) => hit.drum === drum && hit.step === start + index),
       })),
     }));
   }
 
-  get columns() {
-    return trustHTML(`--steps: ${this.args.session.beat.length}`);
+  /** With many rows, they are lower, so that the pads stay on the screen */
+  get sizes() {
+    const height = this.drums.length > 6 ? 1.75 : 2.5;
+
+    return trustHTML(`--steps: ${this.page.length}; --row-height: ${height}rem`);
   }
 
   /** The middle of a cell is the time of its hit */
   get playhead() {
     const { position, beat, isPlaying } = this.args.session;
+    const { start, length } = this.page;
 
     if (!isPlaying || position < -0.5) return;
 
-    const left = ((position + 0.5) % beat.length) / beat.length;
+    const left = beat.isChallenge
+      ? (position - start + 0.5) / length
+      : ((position + 0.5) % length) / length;
 
     return trustHTML(`left: ${(left * 100).toFixed(3)}%`);
   }
@@ -67,7 +95,7 @@ export class BeatGrid extends Component<Signature> {
   describe = (result: keyof typeof RESULTS | undefined) => (result ? RESULTS[result] : "hit");
 
   <template>
-    <div class="grid" style={{this.columns}}>
+    <div class="grid" style={{this.sizes}}>
       <div class="names" aria-hidden="true">
         <span class="name"></span>
         {{#each this.rows key="name" as |row|}}
@@ -78,14 +106,19 @@ export class BeatGrid extends Component<Signature> {
       <div class="beat">
         <div class="row" aria-hidden="true">
           {{#each this.steps as |step|}}
-            <span class="count" data-bar={{step.isBar}}>{{step.label}}</span>
+            <span class="count">
+              {{#if step.signature}}
+                <span class="signature">{{step.signature}}</span>
+              {{/if}}
+              {{if step.isCount step.count}}
+            </span>
           {{/each}}
         </div>
 
         {{#each this.rows key="name" as |row|}}
           <div class="row" role="group" aria-label={{row.name}}>
             {{#each row.cells as |cell|}}
-              <span class="cell" data-beat={{cell.isBeat}} data-bar={{cell.isBar}}>
+              <span class="cell" data-beat={{cell.isBeat}} data-bar={{cell.isSecondBar}}>
                 {{#if cell.hit}}
                   {{#let (@session.lastResultOf cell.hit) as |result|}}
                     <span
@@ -117,7 +150,7 @@ export class BeatGrid extends Component<Signature> {
 
       .name,
       .row {
-        height: 2.5rem;
+        height: var(--row-height);
       }
 
       .name {
@@ -134,7 +167,7 @@ export class BeatGrid extends Component<Signature> {
 
       .row {
         display: grid;
-        grid-template-columns: repeat(var(--steps), 1fr);
+        grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
       }
 
       .count,
@@ -144,7 +177,16 @@ export class BeatGrid extends Component<Signature> {
       }
 
       .count {
-        opacity: 0.7;
+        position: relative;
+        color: #a9b8d8;
+      }
+
+      .signature {
+        position: absolute;
+        bottom: 100%;
+        left: 0.25rem;
+        font-weight: 600;
+        color: var(--app-accent-2);
       }
 
       .cell {
@@ -163,8 +205,8 @@ export class BeatGrid extends Component<Signature> {
       .hit {
         --color: var(--app-accent);
 
-        width: 1.35rem;
-        height: 1.35rem;
+        width: min(1.35rem, 92%);
+        aspect-ratio: 1;
         border-radius: 50%;
         background: var(--color);
         box-shadow: 0 0 0.75rem color-mix(in oklab, var(--color) 60%, transparent);

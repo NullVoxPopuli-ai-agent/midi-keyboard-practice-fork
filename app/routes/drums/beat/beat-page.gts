@@ -21,6 +21,7 @@ import { readSetting, writeSetting } from "#utils/storage.ts";
 
 import { BeatGrid } from "./beat-grid.gts";
 import { type Beat, BEATS } from "./beats.ts";
+import { CHALLENGE_ID, createChallenge } from "./challenge.ts";
 import { drawLanes } from "./draw-lanes.ts";
 import { DrumPads } from "./drum-pads.gts";
 import { PadsDialog } from "./pads-dialog.gts";
@@ -30,6 +31,8 @@ import type Owner from "@ember/owner";
 import type AudioService from "#services/audio.ts";
 import type MidiService from "#services/midi.ts";
 import type PadsService from "#services/pads.ts";
+
+const signatureOf = (beat: Beat) => beat.bars[0]?.signature;
 
 const MODES: readonly { id: Mode; name: string }[] = [
   { id: "wait", name: "Wait for me" },
@@ -69,6 +72,9 @@ export class BeatPage extends Component<Signature> {
     });
   }
 
+  /** The tempo stays, so that only the rhythms are new */
+  renew = () => this.session.load(createChallenge());
+
   setView = (view: View) => {
     this.view = view;
     writeSetting("drums-view", view);
@@ -99,8 +105,14 @@ export class BeatPage extends Component<Signature> {
         {{#each this.beats key="id" as |beat|}}
           <LinkTo @route="drums.beat" @model={{beat.id}} class="nvp__button beat">
             {{beat.name}}
+            {{#if (not (eq (signatureOf beat) "4/4"))}}
+              <small class="odd">{{signatureOf beat}}</small>
+            {{/if}}
           </LinkTo>
         {{/each}}
+        <LinkTo @route="drums.beat" @model={{CHALLENGE_ID}} class="nvp__button beat challenge">
+          Challenge
+        </LinkTo>
       </nav>
 
       <div class="controls">
@@ -108,6 +120,10 @@ export class BeatPage extends Component<Signature> {
           <:start><Icon @svg={{if this.session.isPlaying StopSvg PlaySvg}} /></:start>
           <:text>{{if this.session.isPlaying "Stop" "Start"}}</:text>
         </Button>
+
+        {{#if @beat.isChallenge}}
+          <Button @onClick={{this.renew}}>New rhythms</Button>
+        {{/if}}
 
         <ButtonGroup aria-label="How to practice">
           {{#each this.modes key="id" as |mode|}}
@@ -167,6 +183,7 @@ export class BeatPage extends Component<Signature> {
       <main class="practice">
         <div class="about">
           <h1 class="title">{{@beat.name}}</h1>
+          <strong class="signature" data-test-signature>{{this.session.bar.signature}}</strong>
           <p class="tip">{{@beat.tip}}</p>
         </div>
 
@@ -248,6 +265,15 @@ export class BeatPage extends Component<Signature> {
         color: var(--app-accent);
       }
 
+      .odd {
+        margin-left: 0.35rem;
+        opacity: 0.7;
+      }
+
+      .challenge {
+        border-color: var(--app-accent-2);
+      }
+
       .controls {
         gap: 1.5rem;
       }
@@ -302,6 +328,11 @@ export class BeatPage extends Component<Signature> {
         font-size: 1.5rem;
         color: var(--app-accent);
         white-space: nowrap;
+      }
+
+      .signature {
+        font-size: 1.5rem;
+        color: var(--app-accent-2);
       }
 
       .tip,

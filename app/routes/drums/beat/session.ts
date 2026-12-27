@@ -11,8 +11,7 @@ import {
 } from "#utils/beat-engine.ts";
 import { type Drum, drumName, DRUMS } from "#utils/drums.ts";
 
-import { type Beat, BEATS_PER_BAR } from "./beats.ts";
-
+import type { Beat } from "./beats.ts";
 import type AudioService from "#services/audio.ts";
 import type MidiService from "#services/midi.ts";
 import type PadsService from "#services/pads.ts";
@@ -72,15 +71,17 @@ interface Services {
 
 /** One beat that the user practices: where it is, and how it goes */
 export class BeatSession {
-  readonly beat: Beat;
+  @tracked beat: Beat;
   readonly #services: Services;
 
-  @tracked mode: Mode = "wait";
+  @tracked mode: Mode;
   @tracked tempo: number;
   @tracked hasClick = true;
   @tracked isPlaying = false;
   /** In steps, from the start of the beat. Below 0, the app counts in. */
   @tracked position = 0;
+  /** Which bar is playing. Unlike the position, it changes rarely. */
+  @tracked barIndex = 0;
   @tracked score = noScore();
   @tracked feedback = "";
   /** What the feedback is about, which sets its color */
@@ -103,6 +104,8 @@ export class BeatSession {
   constructor(parent: object, beat: Beat, services: Services) {
     this.beat = beat;
     this.tempo = beat.tempo;
+    // a challenge is about keeping up
+    this.mode = beat.isChallenge ? "time" : "wait";
     this.#services = services;
 
     const stopListening = services.midi.listen({ press: this.#press, release: this.#release });
@@ -116,14 +119,35 @@ export class BeatSession {
   }
 
   get #stepsPerSecond() {
-    return (this.tempo / 60) * this.beat.stepsPerBeat;
+    return (this.tempo / 60) * this.beat.stepsPerQuarter;
   }
 
-  /** 1 to 4 before the beat starts, and then nothing */
+  /** The bar before the start, where the app counts in */
+  get #countIn() {
+    return this.beat.bars[0]?.length ?? 0;
+  }
+
+  get bar() {
+    return this.beat.bars[this.barIndex];
+  }
+
+  /** Counts the first bar before the beat starts, and then nothing */
   get count() {
     if (!this.isPlaying || this.position >= 0) return;
 
-    return Math.floor(this.position / this.beat.stepsPerBeat) + BEATS_PER_BAR + 1;
+    return this.markAt(Math.floor(this.position))?.count;
+  }
+
+  /** Also for the steps of the repeats, and for those before the start */
+  markAt = (step: number) => {
+    const { marks, length } = this.beat;
+
+    return marks[step < 0 ? step + this.#countIn : step % length];
+  };
+
+  /** After this step there is nothing */
+  get lastStep() {
+    return this.beat.isChallenge ? this.beat.length : Infinity;
   }
 
   get onTime() {
@@ -133,8 +157,9 @@ export class BeatSession {
   lastResultOf = (hit: Hit) => this.#lastResults.get(hit);
 
   /** The notes from one step until another, with the repeats of the beat */
-  notesBetween(from: number, to: number): LaneNote[] {
+  notesBetween(from: number, until: number): LaneNote[] {
     const { hits, length } = this.beat;
+    const to = Math.min(until, this.lastStep);
     const notes: LaneNote[] = [];
 
     for (let start = Math.floor(from / length) * length; start < to; start += length) {
@@ -153,6 +178,15 @@ export class BeatSession {
 
     return notes;
   }
+
+  /** Another beat, with the same mode and the same tempo */
+  load = (beat: Beat) => {
+    this.stop();
+    this.#lastResults.clear();
+    this.score = noScore();
+    this.feedback = "";
+    this.beat = beat;
+  };
 
   setMode = (mode: Mode) => {
     this.stop();
@@ -182,7 +216,7 @@ export class BeatSession {
   play = () => {
     if (this.isPlaying) return;
 
-    const countIn = this.mode === "time" ? BEATS_PER_BAR * this.beat.stepsPerBeat : 0;
+    const countIn = this.mode === "time" ? this.#countIn : 0;
 
     this.#lastResults.clear();
     this.score = noScore();
@@ -220,6 +254,7 @@ export class BeatSession {
     this.#engine = undefined;
     this.isPlaying = false;
     this.position = 0;
+    this.barIndex = 0;
     this.waitingFor = [];
     this.#results.clear();
     this.#services.audio.stopAll();
@@ -227,9 +262,29 @@ export class BeatSession {
 
   #tick = () => {
     this.#advance();
+
+    if (this.position >= this.lastStep) {
+      this.#finish();
+
+      return;
+    }
+
     this.#planSounds();
     this.#frame = requestAnimationFrame(this.#tick);
   };
+
+  #finish() {
+    const { early, late, missed, wrong } = this.score;
+    const total = this.onTime + early + late + missed;
+
+    this.stop();
+    this.lastResult = undefined;
+    this.feedback = {
+      wait: `Done, with ${wrong} wrong`,
+      time: `Done: ${Math.round((this.onTime / total) * 100)}% on time`,
+      listen: "",
+    }[this.mode];
+  }
 
   #advance() {
     const now = performance.now();
@@ -244,6 +299,16 @@ export class BeatSession {
     } else {
       this.position += seconds * this.#stepsPerSecond;
     }
+
+    this.#updateBar();
+  }
+
+  #updateBar() {
+    const { bars, length } = this.beat;
+    const step = Math.max(0, this.position) % length;
+    const index = bars.findLastIndex(({ start }) => start <= step);
+
+    if (index !== this.barIndex) this.barIndex = index;
   }
 
   #updateWaiting() {
@@ -258,16 +323,18 @@ export class BeatSession {
     if (this.mode === "wait") return;
 
     const { audio } = this.#services;
-    const { stepsPerBeat, length, hits } = this.beat;
-    const end = this.position + LOOKAHEAD_SECONDS * this.#stepsPerSecond;
+    const { length, hits } = this.beat;
+    const end = Math.min(this.position + LOOKAHEAD_SECONDS * this.#stepsPerSecond, this.lastStep);
 
     for (; this.#nextStep < end; this.#nextStep++) {
       const step = this.#nextStep;
       const delay = Math.max(0, (step - this.position) / this.#stepsPerSecond);
 
       // without the count, the user does not know when to start
-      if (step % stepsPerBeat === 0 && (this.hasClick || step < 0)) {
-        audio.playDrum(step % (stepsPerBeat * BEATS_PER_BAR) === 0 ? "accent" : "click", 1, delay);
+      const mark = this.markAt(step);
+
+      if (mark?.isBeat && (this.hasClick || step < 0)) {
+        audio.playDrum(mark.isBar ? "accent" : "click", 1, delay);
       }
 
       if (this.mode !== "listen") continue;

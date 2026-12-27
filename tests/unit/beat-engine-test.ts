@@ -1,6 +1,8 @@
 import { module, test } from "qunit";
 
-import { BEATS, BEATS_PER_BAR } from "#app/routes/drums/beat/beats.ts";
+import { BEATS } from "#app/routes/drums/beat/beats.ts";
+import { createChallenge } from "#app/routes/drums/beat/challenge.ts";
+import { layoutBars } from "#app/routes/drums/beat/meters.ts";
 import { BeatEngine, type Hit } from "#utils/beat-engine.ts";
 
 const KICK: Hit = { step: 0, drum: "kick" };
@@ -94,8 +96,57 @@ module("Unit | beat engine", function () {
 module("Unit | beats", function () {
   for (const beat of BEATS) {
     test(`${beat.name} fills whole bars`, function (assert) {
-      assert.strictEqual(beat.length % (beat.stepsPerBeat * BEATS_PER_BAR), 0);
+      const { signature } = beat.bars[0] ?? {};
+
+      assert.true(beat.bars.every((bar) => bar.signature === signature));
       assert.strictEqual(beat.hits[0]?.step, 0);
+      assert.true((beat.hits.at(-1)?.step ?? 0) >= (beat.bars.at(-1)?.start ?? 0));
     });
   }
+
+  test("bars know how they are counted", function (assert) {
+    const { bars, marks } = layoutBars(["4/4", "7/8", "7/8"], 2);
+    const seven = marks.slice(8, 15);
+
+    assert.deepEqual(
+      bars.map(({ start }) => start),
+      [0, 8, 15],
+    );
+    assert.deepEqual(
+      seven.map(({ count }) => count),
+      [1, 2, 3, 4, 5, 6, 7],
+    );
+    assert.deepEqual(
+      seven.map(({ isBeat }) => isBeat),
+      [true, false, true, false, true, false, false],
+    );
+    assert.strictEqual(seven[0]?.signature, "7/8");
+    assert.strictEqual(marks[15]?.signature, undefined, "only a new time signature is marked");
+  });
+
+  test("challenges can be played", function (assert) {
+    const bad: unknown[] = [];
+
+    for (let count = 0; count < 200; count++) {
+      const { bars, hits, length } = createChallenge();
+      const pads = new Map<number, Set<string>>();
+
+      for (const { step, drum } of hits) pads.set(step, (pads.get(step) ?? new Set()).add(drum));
+
+      const isGood =
+        bars.length === 32 &&
+        bars.every(
+          (bar, index) => index % 4 === 0 || bar.signature === bars[index - 1]?.signature,
+        ) &&
+        bars.every((bar, index) => index % 4 > 0 || bar.signature !== bars[index - 1]?.signature) &&
+        bars.every((bar) => pads.has(bar.start)) &&
+        hits.every(({ step }, index) => step < length && step >= (hits[index - 1]?.step ?? 0)) &&
+        [...pads.values()].every(({ size }) => size <= 2) &&
+        hits.length === [...pads.values()].reduce((sum, { size }) => sum + size, 0);
+
+      if (!isGood) bad.push({ bars, hits });
+    }
+
+    assert.deepEqual(bad, []);
+  });
 });

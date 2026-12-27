@@ -15,6 +15,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
 - **Drums**: beats for the 8 pads of your controller. Each pad has a lane, and its notes scroll up to a target, like in DDR. The Grid view shows the whole beat at once.
   Hit the pads of notes in the same row together.
   The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.
+  There are beats in 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8. The challenge plays random rhythms in random time signatures, at one tempo.
   The pads are expected to send the notes 36 to 43. If yours do not, hit each pad once in Pads.
 - **Screen**: it stays on while you play, until 10 minutes after the last note.
 - **Range**: press the first and the last key of your controller once.
@@ -34,7 +35,7 @@ Without a controller, you can click the keys on the screen.
 - `app/utils/theory`: how intervals, chords, and scales are built, and how their notes are written.
 - `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.
 - `app/utils/beat-engine`: compares the pads that you hit with a beat. Like the practice engine, it has no clock and no sound.
-- `app/routes/drums/beat/beats`: the beats, written as text.
+- `app/routes/drums/beat/beats`: the beats, written as text. `challenge`, next to it, makes the random ones.
 - `app/routes/song/session`: connects these to the screen, the clock, and the controller.
 
 `node scripts/build-carol-of-the-bells.mjs` and `node scripts/build-korobeiniki.mjs` write the built-in songs.
