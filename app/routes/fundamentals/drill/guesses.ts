@@ -3,6 +3,9 @@ import { readSetting, writeSetting } from "#utils/storage.ts";
 import { dateOf } from "#utils/time.ts";
 
 const HISTORY_KEY = "note-guesses";
+const RECENT_KEY = "recent-note-guesses";
+
+export const MOST_RECENT = 10;
 
 /** By ear is much harder than from a name, so one average of both says nothing */
 export type Mode = "ear" | "name";
@@ -23,6 +26,9 @@ export interface Day {
 }
 
 export type History = Readonly<Partial<Record<Mode, readonly Day[]>>>;
+
+/** How many keys each of the last guesses was away. The newest is at the end, and 0 is right. */
+export type Recent = Readonly<Partial<Record<Mode, readonly number[]>>>;
 
 const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
 
@@ -51,6 +57,12 @@ const isDay = (value: unknown): value is Day =>
 const isHistory = (value: unknown): value is History =>
   isObject(value) && Object.values(value).every((days) => Array.isArray(days) && days.every(isDay));
 
+const isRecent = (value: unknown): value is Recent =>
+  isObject(value) &&
+  Object.values(value).every((guesses) => Array.isArray(guesses) && guesses.every(isCount));
+
+export const readRecent = () => readSetting<Recent>(RECENT_KEY, {}, isRecent);
+
 export const readHistory = () => readSetting<History>(HISTORY_KEY, {}, isHistory);
 
 const NOTHING: Tally = { asked: 0, right: 0, keysAway: 0 };
@@ -60,6 +72,15 @@ const add = (a: Tally, b: Tally): Tally => ({
   right: a.right + b.right,
   keysAway: a.keysAway + b.keysAway,
 });
+
+const toTally = (keysAway: number): Tally => ({
+  asked: 1,
+  right: keysAway === 0 ? 1 : 0,
+  keysAway,
+});
+
+export const tallyRecent = (guesses: readonly number[]) =>
+  guesses.map(toTally).reduce(add, NOTHING);
 
 export const totalOf = (day: Day) => Object.values(day.notes).reduce(add, NOTHING);
 
@@ -85,11 +106,7 @@ export function addGuess(mode: Mode, note: number, guess: number, now = new Date
   const isSameDay = last?.date === date;
   const notes = isSameDay ? last.notes : {};
   const pitch = pitchClass(note);
-  const tally = add(notes[pitch] ?? NOTHING, {
-    asked: 1,
-    right: guess === note ? 1 : 0,
-    keysAway: Math.abs(guess - note),
-  });
+  const tally = add(notes[pitch] ?? NOTHING, toTally(Math.abs(guess - note)));
   const updated = {
     ...history,
     [mode]: [
@@ -99,6 +116,17 @@ export function addGuess(mode: Mode, note: number, guess: number, now = new Date
   };
 
   writeSetting(HISTORY_KEY, updated);
+
+  return updated;
+}
+
+/** The days do not know the order of their guesses, so the last ones are kept apart */
+export function addRecent(mode: Mode, note: number, guess: number): Recent {
+  const recent = readRecent();
+  const guesses = [...(recent[mode] ?? []), Math.abs(guess - note)].slice(-MOST_RECENT);
+  const updated = { ...recent, [mode]: guesses };
+
+  writeSetting(RECENT_KEY, updated);
 
   return updated;
 }

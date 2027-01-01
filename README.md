@@ -16,7 +16,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   The root of a chord, a scale, or an interval has an "R" on the piano and next to its name.
   The exercise shows as sheet music above the piano. By ear, it shows after the answer.
   For notes, "By ear" plays one random note after the other, and never shows sheet music. The name of a note shows when you find it.
-  The notes drill remembers the first key that you press for each note, and keeps "By ear" apart. It shows how often that key was right and how many keys away it was, for each day and for each note. A repeat, or a note whose key was lit, does not count.
+  The notes drill remembers the first key that you press for each note, and keeps "By ear" apart. It shows how often that key was right and how many keys away it was, for the last 10 notes, for each day, and for each note. A repeat, or a note whose key was lit, does not count.
   Its sharps and flats are on the notes. For scales and progressions, "Key signature" puts them at the start of the staff instead.
   "Show the keys" lights up the keys. Without it, they light up after three mistakes.
   "Fingers" draws your left or right hand on the piano, and puts a finger number next to each note. 1 is the thumb. Scales and arpeggios have the usual fingers from scale books.

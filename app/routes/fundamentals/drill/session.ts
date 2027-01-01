@@ -10,7 +10,7 @@ import { isOrderId, nextRoot, type OrderId } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, isPlayable, type Question, questionsFor } from "./drills.ts";
 import { addScore, changesOf, evennessOf, LONGEST_OVERLAP_MS, timingScoreOf } from "./evenness.ts";
 import { fingersFor, type Hand, placeHand } from "./fingering.ts";
-import { addGuess, type Mode, readHistory } from "./guesses.ts";
+import { addGuess, addRecent, type Mode, readHistory, readRecent } from "./guesses.ts";
 
 import type { Timing } from "./even-timing.gts";
 import type AudioService from "#services/audio.ts";
@@ -301,6 +301,7 @@ export class DrillSession {
   @tracked timing: Timing | undefined;
 
   @tracked private guesses = readHistory();
+  @tracked private recent = readRecent();
 
   /** A new value asks a new question */
   @tracked private turn = 0;
@@ -546,6 +547,10 @@ export class DrillSession {
     return this.guesses[this.#mode] ?? [];
   }
 
+  get recentGuesses() {
+    return this.recent[this.#mode] ?? [];
+  }
+
   /** For each step, in the order of its keys */
   @cached
   get fingers() {
@@ -679,6 +684,7 @@ export class DrillSession {
     if (drill.id !== "notes" || note === undefined || guess === undefined) return;
 
     this.guesses = addGuess(this.#mode, note, guess);
+    this.recent = addRecent(this.#mode, note, guess);
   }
 
   #moveOnCircle() {

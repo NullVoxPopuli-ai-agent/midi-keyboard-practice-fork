@@ -4,7 +4,16 @@ import { pitchName } from "#utils/notes.ts";
 import { dateOf, shortDate } from "#utils/time.ts";
 
 import { DayChart, lowestPercent } from "./day-chart.gts";
-import { averageKeysAway, type Day, percentRight, tallyOf, totalOf } from "./guesses.ts";
+import {
+  averageKeysAway,
+  type Day,
+  MOST_RECENT,
+  percentRight,
+  type Tally,
+  tallyOf,
+  tallyRecent,
+  totalOf,
+} from "./guesses.ts";
 
 const PITCHES = Array.from({ length: 12 }, (_, pitch) => pitch);
 
@@ -121,10 +130,8 @@ class ByNote extends Component<ChartSignature> {
   </template>
 }
 
-const summaryOf = (day: Day | undefined) => {
-  if (!day) return { notes: "–", right: "–", keysAway: "–" };
-
-  const total = totalOf(day);
+const summaryOf = (total: Tally | undefined) => {
+  if (!total?.asked) return { notes: "–", right: "–", keysAway: "–" };
 
   return {
     notes: `${total.asked}`,
@@ -134,7 +141,7 @@ const summaryOf = (day: Day | undefined) => {
 };
 
 export interface Signature {
-  Args: { days: readonly Day[]; isByEar: boolean };
+  Args: { days: readonly Day[]; recent: readonly number[]; isByEar: boolean };
 }
 
 /** How good the first guess for each note was, and if that gets better */
@@ -149,14 +156,18 @@ export class NoteStats extends Component<Signature> {
     return this.args.days.at(this.#today ? -2 : -1);
   }
 
+  get recent() {
+    return summaryOf(tallyRecent(this.args.recent));
+  }
+
   get today() {
-    return summaryOf(this.#today);
+    return summaryOf(this.#today && totalOf(this.#today));
   }
 
   get before() {
     const day = this.#dayBefore;
 
-    return { name: day ? shortDate(day.date) : "Day before", ...summaryOf(day) };
+    return { name: day ? shortDate(day.date) : "Day before", ...summaryOf(day && totalOf(day)) };
   }
 
   get hasTrend() {
@@ -183,6 +194,7 @@ export class NoteStats extends Component<Signature> {
         <thead>
           <tr>
             <td></td>
+            <th scope="col">Last {{MOST_RECENT}}</th>
             <th scope="col">Today</th>
             <th scope="col">{{this.before.name}}</th>
           </tr>
@@ -190,16 +202,19 @@ export class NoteStats extends Component<Signature> {
         <tbody>
           <tr data-test-note-stats-right>
             <th scope="row">Right</th>
+            <td>{{this.recent.right}}</td>
             <td>{{this.today.right}}</td>
             <td>{{this.before.right}}</td>
           </tr>
           <tr data-test-note-stats-away>
             <th scope="row">Keys away, on average</th>
+            <td>{{this.recent.keysAway}}</td>
             <td>{{this.today.keysAway}}</td>
             <td>{{this.before.keysAway}}</td>
           </tr>
           <tr data-test-note-stats-notes>
             <th scope="row">Notes</th>
+            <td>{{this.recent.notes}}</td>
             <td>{{this.today.notes}}</td>
             <td>{{this.before.notes}}</td>
           </tr>
