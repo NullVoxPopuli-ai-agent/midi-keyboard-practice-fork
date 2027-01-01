@@ -6,6 +6,7 @@ import { noteName, pitchClass } from "#utils/notes.ts";
 import { readSetting, writeSetting } from "#utils/storage.ts";
 import { nameKeys } from "#utils/theory.ts";
 
+import { isOrderId, nextRoot, type OrderId } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, isPlayable, type Question, questionsFor } from "./drills.ts";
 
 import type AudioService from "#services/audio.ts";
@@ -23,8 +24,12 @@ const MISTAKES_BEFORE_HELP = 3;
 
 const RANDOM_KEY = "random-fundamentals";
 const RANDOM_IN_DRILL_KEY = "random-in-drill";
+const CIRCLE_KEY = "circle-of-fifths";
+const CIRCLE_ORDER_KEY = "circle-order";
 const KEY_SIGNATURE_KEY = "key-signature";
 const isBoolean = (value: unknown) => typeof value === "boolean";
+
+const MIDDLE_C = 60;
 
 const SECONDS_PER_STEP = 0.4;
 const SECONDS_PER_CHORD = 0.9;
@@ -192,6 +197,7 @@ class Progress {
  * Asks a question, waits for the right keys, and asks it again until the user skips it.
  *
  * When the user wants random questions, it goes on to another one from this drill, or from all.
+ * On the circle of fifths, it asks all that the user picked for one root, and then for the next.
  */
 export class DrillSession {
   /** The drill of this page */
@@ -205,6 +211,10 @@ export class DrillSession {
   @tracked isRandom = readSetting(RANDOM_KEY, false, isBoolean);
   /** Goes on to a random question from this drill */
   @tracked isRandomInDrill = readSetting(RANDOM_IN_DRILL_KEY, false, isBoolean);
+  @tracked private wantsCircle = readSetting(CIRCLE_KEY, false, isBoolean);
+  @tracked circleOrder = readSetting<OrderId>(CIRCLE_ORDER_KEY, "alternate", isOrderId);
+  /** On the circle, which kind of question to ask for this root */
+  @tracked private kind = 0;
   @tracked hasExtra = false;
   @tracked rootPitch: number | undefined;
   @tracked showsKeys = false;
@@ -232,6 +242,7 @@ export class DrillSession {
     this.#own = drill;
     this.items = trackedSet(drill.start);
     this.#services = services;
+    if (this.wantsCircle) this.rootPitch = 0;
 
     const stopListening = services.midi.listen({ press: this.#press, release: this.#release });
 
@@ -243,16 +254,23 @@ export class DrillSession {
     });
   }
 
+  #kindsFor(rootPitch: number | undefined) {
+    return questionsFor({
+      drill: this.#own,
+      items: this.items,
+      hasExtra: this.hasExtra,
+      rootPitch,
+      keyboard: this.#services.keyboard.range,
+    });
+  }
+
   @cached
   private get questions() {
     const { isRandom, hasExtra } = this;
     const keyboard = this.#services.keyboard.range;
 
     if (!isRandom) {
-      const { items, rootPitch } = this;
-      const drill = this.#own;
-
-      return [{ drill, kinds: questionsFor({ drill, items, hasExtra, rootPitch, keyboard }) }];
+      return [{ drill: this.#own, kinds: this.#kindsFor(this.rootPitch) }];
     }
 
     return DRILLS.filter((drill) => drill.isByEar || !this.isByEar)
@@ -267,9 +285,14 @@ export class DrillSession {
       .filter(({ kinds }) => kinds.length > 0);
   }
 
+  /** Goes on to the next root on the circle of fifths */
+  get isCircle() {
+    return this.wantsCircle && !this.isRandom;
+  }
+
   /** The same question comes again until the user skips it */
   get isRepeating() {
-    return !this.isRandom && !this.isRandomInDrill;
+    return !this.isRandom && !this.isRandomInDrill && !this.isCircle;
   }
 
   /** The drill of the question */
@@ -290,6 +313,12 @@ export class DrillSession {
 
     if (repeated && isPlayable(repeated.question, keyboard.range)) {
       return new Progress(repeated.drill, repeated.question, keyboard, true);
+    }
+
+    if (this.isCircle) {
+      const question = closestToMiddle(this.questions[0]?.kinds[this.kind]);
+
+      return question && new Progress(this.#own, question, keyboard);
     }
 
     const from = pick(this.questions);
@@ -379,6 +408,7 @@ export class DrillSession {
     if (this.items.has(name)) this.items.delete(name);
     else this.items.add(name);
 
+    this.kind = 0;
     this.next();
   };
 
@@ -391,6 +421,21 @@ export class DrillSession {
   toggleRandomInDrill = () => {
     this.isRandomInDrill = !this.isRandomInDrill;
     writeSetting(RANDOM_IN_DRILL_KEY, this.isRandomInDrill);
+    if (this.isRandomInDrill && this.wantsCircle) this.toggleCircle();
+  };
+
+  toggleCircle = () => {
+    this.wantsCircle = !this.wantsCircle;
+    writeSetting(CIRCLE_KEY, this.wantsCircle);
+    if (!this.wantsCircle) return;
+
+    if (this.isRandomInDrill) this.toggleRandomInDrill();
+    this.setRootPitch(this.rootPitch ?? 0);
+  };
+
+  setCircleOrder = (order: OrderId) => {
+    this.circleOrder = order;
+    writeSetting(CIRCLE_ORDER_KEY, order);
   };
 
   /** Goes back to the questions of one drill */
@@ -400,11 +445,13 @@ export class DrillSession {
 
   toggleExtra = () => {
     this.hasExtra = !this.hasExtra;
+    this.kind = 0;
     this.next();
   };
 
   setRootPitch = (pitch: number | undefined) => {
     this.rootPitch = pitch;
+    this.kind = 0;
     this.next();
   };
 
@@ -431,6 +478,30 @@ export class DrillSession {
   };
 
   /* Questions -------------------------------------------------------------- */
+
+  /** Goes on, after an answer or without one */
+  advance = () => {
+    if (this.isCircle) this.#moveOnCircle();
+    this.next();
+  };
+
+  #moveOnCircle() {
+    if (this.kind + 1 < this.#kindsFor(this.rootPitch).length) {
+      this.kind++;
+
+      return;
+    }
+
+    let root = nextRoot(this.rootPitch ?? 0, this.circleOrder);
+
+    // a small keyboard does not have room for every root
+    while (root !== this.rootPitch && this.#kindsFor(root).length === 0) {
+      root = nextRoot(root, this.circleOrder);
+    }
+
+    this.rootPitch = root;
+    this.kind = 0;
+  }
 
   /** Another question */
   next = () => {
@@ -495,7 +566,7 @@ export class DrillSession {
     } else {
       const isByEar = this.isByEar && this.drill.isByEar;
 
-      this.#timer = setTimeout(this.next, isByEar ? NEXT_QUESTION_BY_EAR_MS : NEXT_QUESTION_MS);
+      this.#timer = setTimeout(this.advance, isByEar ? NEXT_QUESTION_BY_EAR_MS : NEXT_QUESTION_MS);
     }
   };
 
@@ -516,4 +587,11 @@ export class DrillSession {
 
 function pick<Item>(items: readonly Item[] | undefined): Item | undefined {
   return items?.[Math.floor(Math.random() * items.length)];
+}
+
+/** Without this, the next root can be some octaves away */
+function closestToMiddle(questions: readonly Question[] | undefined) {
+  const distance = ({ steps }: Question) => Math.abs((steps[0]?.keys[0] ?? 0) - MIDDLE_C);
+
+  return questions?.toSorted((a, b) => distance(a) - distance(b))[0];
 }

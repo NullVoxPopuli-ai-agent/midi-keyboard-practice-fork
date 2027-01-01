@@ -111,6 +111,12 @@ export function rootsOf(midi: number): Root[] {
   ];
 }
 
+/** "C", or "C♯ / D♭" for a black key */
+export const rootNames = (midi: number) =>
+  rootsOf(midi)
+    .map((root) => toneName(root, { letters: 0, keys: 0 }))
+    .join(" / ");
+
 /** The name for a root that gives its tones the fewest sharps and flats */
 export function bestRoot(midi: number, tones: readonly Tone[]): Root {
   const cost = (root: Root) =>

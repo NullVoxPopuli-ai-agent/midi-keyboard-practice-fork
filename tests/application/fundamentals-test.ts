@@ -473,6 +473,87 @@ module("Application | fundamentals", function (hooks) {
     assert.strictEqual(current(), "Scales");
   });
 
+  test("the circle of fifths adds a sharp or a flat each time", async function (assert) {
+    const CIRCLE = "[aria-label='Circle of fifths']";
+    const current = () => find(`${CIRCLE} [aria-current]`)?.textContent.trim();
+    const playScale = async () => {
+      for (let step = 0; step < 15; step++) {
+        const [key = 0] = litKeys();
+
+        await controller.press(key);
+        await controller.release(key);
+      }
+    };
+
+    await visit("/fundamentals/scales");
+    await click(checkbox("Random from this drill"));
+    await click(checkbox("Show the keys"));
+    assert.dom(CIRCLE).doesNotExist();
+
+    await click(checkbox("Circle of fifths"));
+    assert.dom(checkbox("Random from this drill")).isNotChecked("only one of them is on");
+    assert.dom(TITLE).hasText("C major");
+    assert.strictEqual(current(), "C");
+
+    await playScale();
+    await waitUntil(() => find(TITLE)?.textContent.trim() === "G major");
+    assert.strictEqual(current(), "G");
+
+    const titles: (string | undefined)[] = [];
+
+    for (let skipped = 0; skipped < 11; skipped++) {
+      await click(control("button", "Skip"));
+      titles.push(find(TITLE)?.textContent.trim().replace(" major", ""));
+    }
+
+    assert.deepEqual(titles, ["F", "D", "B♭", "A", "E♭", "E", "A♭", "B", "D♭", "F♯", "C"]);
+
+    await click(control(`${CIRCLE} button`, "D♯ / E♭"));
+    assert.dom(TITLE).hasText("E♭ major");
+
+    await visit("/fundamentals/chords");
+    assert.dom(checkbox("Circle of fifths")).isChecked("it is remembered");
+
+    const chords = [find(TITLE)?.textContent.trim()];
+
+    for (let skipped = 0; skipped < 3; skipped++) {
+      await click(control("button", "Skip"));
+      chords.push(find(TITLE)?.textContent.trim());
+    }
+
+    assert.deepEqual(chords, ["C major", "C minor", "G major", "G minor"]);
+
+    await click(checkbox("Random from this drill"));
+    assert.dom(CIRCLE).doesNotExist();
+  });
+
+  test("the order of the circle of fifths can be changed", async function (assert) {
+    const next = async (count: number) => {
+      const titles: (string | undefined)[] = [];
+
+      for (let skipped = 0; skipped < count; skipped++) {
+        await click(control("button", "Skip"));
+        titles.push(find(TITLE)?.textContent.trim().replace(" major", ""));
+      }
+
+      return titles;
+    };
+
+    await visit("/fundamentals/scales");
+    await click(checkbox("Circle of fifths"));
+    assert.dom("select").hasValue("alternate");
+
+    await fillIn("select", "fifths");
+    assert.dom(TITLE).hasText("C major", "the exercise stays");
+    assert.deepEqual(await next(3), ["G", "D", "A"]);
+
+    await fillIn("select", "fourths");
+    assert.deepEqual(await next(5), ["D", "G", "C", "F", "B♭"], "goes on from the current root");
+
+    await visit("/fundamentals/arpeggios");
+    assert.dom("select").hasValue("fourths", "it is remembered");
+  });
+
   test("a random exercise is followed by another one, with the same score", async function (assert) {
     await visit("/fundamentals/notes");
     await click(checkbox("Random from all drills"));

@@ -11,8 +11,9 @@ import { Piano } from "#components/piano.gts";
 import { RootMark } from "#components/root-mark.gts";
 import { pitchClass } from "#utils/notes.ts";
 import { describeRange } from "#utils/range.ts";
-import { rootsOf, toneName } from "#utils/theory.ts";
+import { rootNames } from "#utils/theory.ts";
 
+import { CircleOfFifths, isOrderId, ORDERS } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, type Step } from "./drills.ts";
 import { ExerciseSheet } from "./exercise-sheet.gts";
 import { DrillSession } from "./session.ts";
@@ -24,9 +25,7 @@ import type MidiService from "#services/midi.ts";
 
 const ROOTS = Array.from({ length: 12 }, (_, pitch) => ({
   pitch,
-  name: rootsOf(pitch)
-    .map((root) => toneName(root, { letters: 0, keys: 0 }))
-    .join(" / "),
+  name: rootNames(pitch),
 }));
 
 const HIDDEN = "?";
@@ -84,6 +83,14 @@ export class DrillPage extends Component<Signature> {
     const { value } = event.target;
 
     this.session.setRootPitch(value === "" ? undefined : Number(value));
+  };
+
+  chooseOrder = (event: Event) => {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+
+    const { value } = event.target;
+
+    if (isOrderId(value)) this.session.setCircleOrder(value);
   };
 
   isPast = (index: number) => index < (this.session.progress?.step ?? 0);
@@ -155,6 +162,28 @@ export class DrillPage extends Component<Signature> {
             </label>
 
             <label>
+              <input
+                type="checkbox"
+                checked={{this.session.isCircle}}
+                {{on "change" this.session.toggleCircle}}
+              />
+              Circle of fifths
+            </label>
+          {{/unless}}
+
+          {{#if this.session.isCircle}}
+            <label>
+              Order
+              <select {{on "change" this.chooseOrder}}>
+                {{#each this.orders as |order|}}
+                  <option value={{order.id}} selected={{eq order.id this.session.circleOrder}}>
+                    {{order.name}}
+                  </option>
+                {{/each}}
+              </select>
+            </label>
+          {{else if (not this.session.isRandom)}}
+            <label>
               {{if (eq @drill.id "notes") "Note" "Root"}}
               <select {{on "change" this.chooseRoot}}>
                 <option value="">Any</option>
@@ -165,7 +194,7 @@ export class DrillPage extends Component<Signature> {
                 {{/each}}
               </select>
             </label>
-          {{/unless}}
+          {{/if}}
 
           {{#if this.extra}}
             <label>
@@ -211,60 +240,73 @@ export class DrillPage extends Component<Signature> {
         </div>
       </div>
 
-      <main class="question">
-        {{#if this.session.question}}
-          <p class="task" data-test-task>
-            {{! "C major" can be a chord or a scale }}
-            {{#if this.session.isRandom}}<strong>{{this.session.drill.name}}:</strong>{{/if}}
-            {{this.session.drill.task}}
-          </p>
-
-          <h1 class="title" data-test-title>
-            {{if this.session.isTitleHidden this.session.question.clue this.session.question.title}}
-          </h1>
-
-          <ol class="steps" aria-label="What to play">
-            {{#each this.session.question.steps as |step index|}}
-              <li
-                class="step"
-                data-past={{this.isPast index}}
-                data-current={{this.isCurrent index}}
-              >
-                {{#if step.label}}<span>{{step.label}}:</span>{{/if}}
-                {{#each (this.notesOf step index) as |note|}}
-                  <span class="note" data-root={{note.isRoot}}>
-                    {{~note.name~}}
-                    {{~#if note.isRoot}}<RootMark />{{/if~}}
-                  </span>
-                {{/each}}
-              </li>
-            {{/each}}
-          </ol>
-
-          {{! Always there, so that screen readers read it and the page does not move }}
-          <p class="feedback" role="status" data-test-feedback>{{this.session.feedback}}</p>
-
-          <div class="actions">
-            <Button @onClick={{this.session.hear}}>Hear it</Button>
-            <Button @onClick={{this.session.next}}>Skip</Button>
-            {{#if this.hasRoot}}
-              <p class="legend"><RootMark /> Root note</p>
-            {{/if}}
-          </div>
-
-          <p class="score">
-            {{this.session.answeredWithoutMistake}}
-            of
-            {{this.session.answered}}
-            without a mistake{{if this.session.isRepeating ". Repeats until you skip it."}}
-          </p>
-        {{else}}
-          <StatusBar @variant="error">
-            Nothing that you picked fits on your keyboard ({{describeRange this.keyboard.range}}).
-            Pick something smaller, or another root.
-          </StatusBar>
+      <div class="stage">
+        {{#if this.session.isCircle}}
+          <CircleOfFifths
+            @root={{this.session.rootPitch}}
+            @onChoose={{this.session.setRootPitch}}
+          />
         {{/if}}
-      </main>
+
+        <main class="question">
+          {{#if this.session.question}}
+            <p class="task" data-test-task>
+              {{! "C major" can be a chord or a scale }}
+              {{#if this.session.isRandom}}<strong>{{this.session.drill.name}}:</strong>{{/if}}
+              {{this.session.drill.task}}
+            </p>
+
+            <h1 class="title" data-test-title>
+              {{if
+                this.session.isTitleHidden
+                this.session.question.clue
+                this.session.question.title
+              }}
+            </h1>
+
+            <ol class="steps" aria-label="What to play">
+              {{#each this.session.question.steps as |step index|}}
+                <li
+                  class="step"
+                  data-past={{this.isPast index}}
+                  data-current={{this.isCurrent index}}
+                >
+                  {{#if step.label}}<span>{{step.label}}:</span>{{/if}}
+                  {{#each (this.notesOf step index) as |note|}}
+                    <span class="note" data-root={{note.isRoot}}>
+                      {{~note.name~}}
+                      {{~#if note.isRoot}}<RootMark />{{/if~}}
+                    </span>
+                  {{/each}}
+                </li>
+              {{/each}}
+            </ol>
+
+            {{! Always there, so that screen readers read it and the page does not move }}
+            <p class="feedback" role="status" data-test-feedback>{{this.session.feedback}}</p>
+
+            <div class="actions">
+              <Button @onClick={{this.session.hear}}>Hear it</Button>
+              <Button @onClick={{this.session.advance}}>Skip</Button>
+              {{#if this.hasRoot}}
+                <p class="legend"><RootMark /> Root note</p>
+              {{/if}}
+            </div>
+
+            <p class="score">
+              {{this.session.answeredWithoutMistake}}
+              of
+              {{this.session.answered}}
+              without a mistake{{if this.session.isRepeating ". Repeats until you skip it."}}
+            </p>
+          {{else}}
+            <StatusBar @variant="error">
+              Nothing that you picked fits on your keyboard ({{describeRange this.keyboard.range}}).
+              Pick something smaller, or another root.
+            </StatusBar>
+          {{/if}}
+        </main>
+      </div>
 
       {{#if this.session.question}}
         <ExerciseSheet @session={{this.session}} />
@@ -331,6 +373,14 @@ export class DrillPage extends Component<Signature> {
         background: var(--app-panel);
         color: inherit;
         font: inherit;
+      }
+
+      .stage {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding-inline: 2rem;
       }
 
       .question {
@@ -429,5 +479,6 @@ export class DrillPage extends Component<Signature> {
   </template>
 
   drills = DRILLS;
+  orders = ORDERS;
   roots = ROOTS;
 }
