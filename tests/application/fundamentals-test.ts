@@ -654,6 +654,44 @@ module("Application | fundamentals", function (hooks) {
     assert.dom(TITLE).hasText(/ major\s*$/);
   });
 
+  test("by ear, a note has no notation, and another one follows", async function (assert) {
+    const HIDDEN = "Which note is it?";
+    const SHEET = "[data-test-sheet]";
+
+    await visit("/fundamentals/notes");
+    await waitFor(`${SHEET} svg`);
+    await click(checkbox("Circle of fifths"));
+    await click(checkbox("By ear"));
+
+    assert.dom("select").doesNotExist("the note can not be chosen");
+    assert.dom("main").doesNotIncludeText("Repeats until you skip it");
+
+    for (let answered = 1; answered <= 2; answered++) {
+      assert.dom(TITLE).hasText(HIDDEN);
+      assert.dom(SHEET).doesNotExist();
+      assert.dom("main li").hasText("?");
+
+      // three mistakes light up the key. The lowest key can be the right one.
+      for (let key = 48; litKeys().length === 0 && find(TITLE)?.textContent.trim() === HIDDEN;) {
+        await controller.press(key);
+        await controller.release(key);
+        key++;
+      }
+
+      for (const key of litKeys()) {
+        assert.dom(TITLE).hasText(HIDDEN, "the help does not name the note");
+        await controller.press(key);
+        await controller.release(key);
+      }
+
+      assert.dom("main").includesText(`of ${answered} without a mistake`);
+      assert.dom(TITLE).doesNotIncludeText(HIDDEN, "the name shows after the answer");
+      assert.dom(SHEET).doesNotExist("the staff stays hidden");
+
+      await waitUntil(() => find(TITLE)?.textContent.trim() === HIDDEN);
+    }
+  });
+
   test("a white key never covers the black keys", async function (assert) {
     const layerOf = (midi: number) => {
       const key = find(`[data-midi='${midi}']`);
@@ -695,7 +733,7 @@ module("Application | fundamentals", function (hooks) {
     await click(checkbox("By ear"));
 
     for (let i = 0; i < 20; i++) {
-      assert.false(["Notes", "Progressions"].includes(current() ?? ""), "only what can be heard");
+      assert.notStrictEqual(current(), "Progressions", "only what can be heard");
       await click(control("button", "Skip"));
     }
 

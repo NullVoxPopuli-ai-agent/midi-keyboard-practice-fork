@@ -123,7 +123,7 @@ const askNote: Ask = (midi) => {
 
   return {
     title: names.join(" or "),
-    clue: "",
+    clue: "Which note is it?",
     steps: [{ keys: [midi], names: [names.join(" or ")], pitches }],
     sharps: 0,
   };
@@ -225,7 +225,7 @@ export const DRILLS: readonly Drill[] = [
     task: "Find the key.",
     items: [{ name: "All notes", asks: [askNote] }],
     start: ["All notes"],
-    isByEar: false,
+    isByEar: true,
     hasFixedStaff: true,
   },
   {
