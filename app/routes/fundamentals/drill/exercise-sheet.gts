@@ -3,7 +3,7 @@ import { cached, tracked } from "@glimmer/tracking";
 
 import { modifier } from "ember-modifier";
 
-import { drawSheet, naturalWidth, reachOf, scaleOf, xAt } from "#utils/draw-sheet.ts";
+import { CLEFS, drawSheet, naturalWidth, reachOf, scaleOf, xAt } from "#utils/draw-sheet.ts";
 import { pitchClass } from "#utils/notes.ts";
 import { VexFlowLoader } from "#utils/vexflow-loader.ts";
 
@@ -35,6 +35,20 @@ export class ExerciseSheet extends Component<Signature> {
     return question && toExercise(showsKeySignature ? question : { ...question, sharps: 0 });
   }
 
+  /** The highest and the lowest key that each staff needs room for */
+  @cached
+  get reach() {
+    const { exercise } = this;
+    const { drill, alternatives } = this.args.session;
+
+    if (!exercise) return { treble: undefined, bass: undefined };
+
+    const all = drill.hasFixedStaff ? [exercise, ...alternatives.map(toExercise)] : [exercise];
+    const measures = all.flatMap((one) => one.measures);
+
+    return { treble: reachOf(measures, "treble"), bass: reachOf(measures, "bass") };
+  }
+
   measure = modifier((element: HTMLElement) => {
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
@@ -51,7 +65,7 @@ export class ExerciseSheet extends Component<Signature> {
 
   /** Runs again for each step */
   draw = modifier((element: HTMLDivElement) => {
-    const { exercise, size } = this;
+    const { exercise, reach, size } = this;
     const { vexflow } = this.loader;
     const { session } = this.args;
 
@@ -60,19 +74,26 @@ export class ExerciseSheet extends Component<Signature> {
     const { measures, clef } = exercise;
     const starts = startsOf(exercise);
     const step = session.progress?.step ?? 0;
-    const reach = { treble: undefined, bass: undefined, [clef]: reachOf(measures, clef) };
-    const layout = { reach, clefs: [clef], maxHeight: size.height };
+    const layout = { reach, maxHeight: size.height };
     const natural = naturalWidth(measures);
-    const maxScale = Math.min(LARGEST_SCALE, size.width / natural);
-    const scale = scaleOf({ ...layout, maxScale });
+    // the staff that needs more room sets the size of both
+    const scale = Math.min(
+      LARGEST_SCALE,
+      size.width / natural,
+      ...CLEFS.filter((each) => reach[each]).map((each) =>
+        scaleOf({ ...layout, clefs: [each], maxScale: LARGEST_SCALE }),
+      ),
+    );
 
     const anchors = drawSheet(vexflow, element, {
       ...layout,
-      maxScale,
+      clefs: [clef],
+      maxScale: scale,
       measures,
       width: Math.min(size.width, natural * SPACING * scale),
       ink: COLORS.ink,
       hasTime: false,
+      isEven: true,
       colorOf: (_, start) => {
         const index = starts.indexOf(start);
 

@@ -1,7 +1,7 @@
 import { UNITS_PER_QUARTER } from "./notation.ts";
 
 import type { Clef, Measure, Symbol, WrittenNote } from "./notation.ts";
-import type { RenderContext, Stave, StaveNote } from "vexflow";
+import type { Formatter, RenderContext, Stave, StaveNote } from "vexflow";
 import type * as VexFlowModule from "vexflow/bravura";
 
 export type VexFlow = typeof VexFlowModule;
@@ -22,6 +22,8 @@ export interface SheetOptions {
   clefs?: readonly Clef[];
   /** Without it, there are no time signatures and no numbers of bars */
   hasTime?: boolean;
+  /** Puts the notes of a bar at equal distances, and leaves room for a sharp or a flat at each one */
+  isEven?: boolean;
   /** The notes that get an R next to them */
   isRoot?: (note: WrittenNote, start: number) => boolean;
   rootColor?: string;
@@ -34,11 +36,13 @@ export interface Anchor {
   x: number;
 }
 
-const CLEFS = ["treble", "bass"] as const;
+export const CLEFS = ["treble", "bass"] as const;
 
 /** The first bar also has the clef, the key, and the time signature */
 const FIRST_BAR_EXTRA = 70;
 const SHARP_WIDTH = 10;
+/** With the space between the sign and the note */
+const SIGN_ROOM = 16;
 const SMALLEST_BAR = 90;
 const SYMBOL_WIDTH = 34;
 const MARGIN = 14;
@@ -75,13 +79,14 @@ export const naturalWidth = (measures: readonly Measure[]) =>
     MARGIN * 2 + (measures[0] ? lineStart(measures[0]) : 0),
   );
 
-/** The lowest and the highest key on a staff */
+/** The lowest and the highest white key on a staff */
 export function reachOf(measures: readonly Measure[], clef: Clef) {
   const keys = measures
     .flatMap((measure) => measure.staves[clef])
     .flatMap((voice) => voice.symbols)
     .flatMap((symbol) => symbol.pitches)
-    .map((pitch) => pitch.midi);
+    // a sharp or a flat is on the same line as its white key
+    .map((pitch) => pitch.midi - pitch.accidental);
 
   if (keys.length === 0) return;
 
@@ -415,6 +420,8 @@ function drawMeasure(
     room,
   );
 
+  if (options.isEven) spreadEvenly(formatter, room);
+
   for (const { voice, stave: own, beams, tuplets } of parts) {
     voice.draw(context, own);
     for (const beam of beams) beam.setContext(context).draw();
@@ -436,6 +443,19 @@ function drawMeasure(
   }
 
   return [...anchors].map(([position, left]) => ({ position, x: left }));
+}
+
+/** VexFlow moves a note to the right when it has a sharp or a flat */
+function spreadEvenly(formatter: Formatter, room: number) {
+  const contexts = formatter.getTickContexts();
+
+  if (!contexts) return;
+
+  const notes = contexts.list.flatMap((tick) => contexts.map[tick] ?? []);
+  // the signs of a chord can need more than one column
+  const left = Math.max(SIGN_ROOM, notes[0]?.getMetrics().totalLeftPx ?? 0);
+
+  notes.forEach((note, index) => note.setX(left + (index * (room - left)) / notes.length));
 }
 
 const ROOT_MARK_RADIUS = 5.5;

@@ -311,6 +311,11 @@ export class DrillSession {
     return this.progress?.question;
   }
 
+  /** All questions that the drill of this question can ask */
+  get alternatives() {
+    return this.questions.find(({ drill }) => drill === this.drill)?.kinds.flat() ?? [];
+  }
+
   /** By ear, the title is the answer, so it shows only when the user found it */
   get isTitleHidden() {
     const { progress } = this;
