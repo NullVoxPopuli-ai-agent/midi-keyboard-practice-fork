@@ -124,6 +124,171 @@ module("Application | fundamentals", function (hooks) {
     assert.dom("main").includesText("2 of 2 without a mistake");
   });
 
+  test("a scale has a score for even timing, also compared with other days", async function (assert) {
+    const C_MAJOR = [0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0];
+    const KEY = "midi-keyboard-practice:evenness";
+    const score = (name: string) => `[data-test-timing-${name}]`;
+    let time = 1000;
+    const play = async (gaps: number[]) => {
+      const [root = 0] = litKeys();
+
+      for (const [index, keys] of C_MAJOR.entries()) {
+        const key = root + keys;
+
+        await controller.press(key, time);
+        await controller.release(key, time + 50);
+        time += gaps[index % gaps.length] ?? 0;
+      }
+    };
+
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ "C major": [{ date: "2026-01-31", percents: [60, 70] }] }),
+    );
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    await click(checkbox("Show the keys"));
+    assert.dom(score("score")).includesText("–");
+
+    await play([200]);
+    assert.dom(score("title")).hasText("Even timing: C major");
+    assert.dom(score("score")).includesText("100%");
+    assert.dom(score("last")).includesText("70%");
+    assert.dom(score("before")).includesText("Jan 31").includesText("65%");
+
+    time += 60_000;
+    await play([320, 480]);
+    assert.dom(score("score")).includesText("80%", "a rest between two scales does not count");
+    assert.dom(score("last")).includesText("100%");
+    assert.dom(score("today")).includesText("90%");
+    assert.dom(score("chart")).hasAria("label", /Jan 31: 65%, .*: 90%$/);
+
+    await fillIn("select", "2");
+    assert.dom(score("title")).includesText("C major", "it stays until the next scale is done");
+
+    await visit("/fundamentals/chords");
+    assert.dom("[data-test-timing]").doesNotExist();
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    await click(checkbox("Show the keys"));
+    await play([200]);
+    assert.dom(score("last")).includesText("80%", "it is remembered");
+  });
+
+  test("a key that is down too long after the next one costs points, and shows", async function (assert) {
+    const C_MAJOR = [0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0];
+    const FEEDBACK = "[data-test-feedback]";
+    const OVERLAPS = "[data-test-timing-overlaps]";
+    const score = "[data-test-timing-score]";
+    let time = 1000;
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    await click(checkbox("Show the keys"));
+
+    const [root = 0] = litKeys();
+    /** `overlapOf` is how long each key stays down after the next one */
+    const play = async (overlapOf: (index: number) => number) => {
+      const start = time;
+      const events = C_MAJOR.flatMap((keys, index) => [
+        { at: start + index * 200, key: root + keys, isPress: true },
+        { at: start + (index + 1) * 200 + overlapOf(index), key: root + keys, isPress: false },
+      ]).toSorted((a, b) => a.at - b.at);
+
+      for (const { at, key, isPress } of events) {
+        await (isPress ? controller.press(key, at) : controller.release(key, at));
+        time = at + 1000;
+      }
+    };
+
+    await play(() => 50);
+    assert.dom(score).includesText("100%", "short overlaps are smooth playing");
+    assert.dom(OVERLAPS).hasText("No overlaps");
+
+    // the last one is only known when the scale is already done
+    await play((index) => (index === 2 || index === 13 ? 80 : -20));
+    assert.dom(score).includesText("85%", "2 of 14");
+    assert.dom(OVERLAPS).hasText(/^2 overlaps: E\d → F\d, D\d → C\d$/);
+
+    await controller.press(root, time);
+    await controller.press(root + 2, time + 200);
+    assert.dom(FEEDBACK).hasText("");
+    await controller.release(root, time + 300);
+    assert.dom(FEEDBACK).hasText(/^C\d was still down after you pressed D\d/);
+    assert.dom("li[data-overlap]").exists({ count: 1 }).hasText(/C/);
+  });
+
+  test("the gaps of the last scale stay, and show what uneven timing costs", async function (assert) {
+    const C_MAJOR = [0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0];
+    const GAPS = "[data-test-timing-gaps]";
+    const COST = "[data-test-timing-cost]";
+    const score = "[data-test-timing-score]";
+    let time = 1000;
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    await click(checkbox("Show the keys"));
+    assert.dom(GAPS).doesNotExist();
+
+    const [root = 0] = litKeys();
+    const press = async (key: number, gap: number) => {
+      await controller.press(key, time);
+      await controller.release(key, time + 50);
+      time += gap;
+    };
+
+    for (const [index, key] of C_MAJOR.entries()) {
+      await press(root + key, index % 2 ? 480 : 320);
+    }
+
+    assert.dom(score).includesText("80%");
+    assert.dom(COST).hasText("Uneven gaps cost 20%, and overlaps cost 0%.");
+    assert
+      .dom(GAPS)
+      .hasAria("label", /C\d to D\d: 20% shorter, D\d to E\d: 20% longer/)
+      .hasAria("label", /D\d to C\d: 20% longer$/);
+    assert.dom(`${GAPS} [data-uneven]`).exists({ count: 14 });
+
+    await press(root, 200);
+    await press(root + 2, 200);
+    assert.dom(score).includesText("80%", "the next scale does not clear it");
+    assert.dom(`${GAPS} [data-uneven]`).exists({ count: 14 });
+
+    for (const key of C_MAJOR.slice(2)) await press(root + key, 200);
+
+    assert.dom(score).includesText("100%");
+    assert.dom(`${GAPS} [data-uneven]`).doesNotExist("the next result replaces it");
+  });
+
+  test("a scale that was paused has no score for even timing", async function (assert) {
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    await click(checkbox("Show the keys"));
+
+    const [root = 0] = litKeys();
+
+    await controller.press(root);
+    await controller.release(root);
+    await click(control("button", "MIDI"));
+
+    const closed = new Promise((resolve) =>
+      find("dialog[open]")?.addEventListener("close", resolve, { once: true }),
+    );
+
+    await click("dialog[open] [aria-label='Close']");
+    await closed;
+
+    for (const keys of [2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0]) {
+      await controller.press(root + keys);
+      await controller.release(root + keys);
+    }
+
+    assert.dom("main").includesText("1 of 1 without a mistake");
+    assert.dom("[data-test-timing-score]").includesText("–");
+  });
+
   test("by ear, the name stays when the exercise repeats", async function (assert) {
     await visit("/fundamentals/chords");
     await fillIn("select", "0");

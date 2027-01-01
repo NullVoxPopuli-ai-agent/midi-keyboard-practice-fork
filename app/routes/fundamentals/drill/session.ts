@@ -8,8 +8,10 @@ import { nameKeys } from "#utils/theory.ts";
 
 import { isOrderId, nextRoot, type OrderId } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, isPlayable, type Question, questionsFor } from "./drills.ts";
+import { addScore, changesOf, evennessOf, LONGEST_OVERLAP_MS, timingScoreOf } from "./evenness.ts";
 import { fingersFor, type Hand, placeHand } from "./fingering.ts";
 
+import type { Timing } from "./even-timing.gts";
 import type AudioService from "#services/audio.ts";
 import type KeyboardService from "#services/keyboard.ts";
 import type MidiService from "#services/midi.ts";
@@ -69,6 +71,13 @@ class Progress {
   /** The keys of the current step that were already pressed */
   pressed = trackedSet<number>();
 
+  /** When the right key of each step went down */
+  #times: number[] = [];
+  #wasPaused = false;
+  /** The right keys that are still down, and when the key after them went down */
+  #sounding = new Map<number, { step: number; nextAt?: number }>();
+  /** The steps whose key was still down too long after the next one */
+  overlaps = trackedSet<number>();
   /** The keys that went down in this step, and are still down */
   #down = new Set<number>();
   /** A wrong chord is one mistake, and not one for each of its keys */
@@ -90,19 +99,68 @@ class Progress {
     return this.#keys.filter((key) => !this.pressed.has(key));
   }
 
+  /** From 0 to 100. A pause is not a part of the timing, so then there is none. */
+  get timingScore() {
+    return this.#wasPaused ? undefined : timingScoreOf(this.#times, this.overlaps.size);
+  }
+
+  get evenness() {
+    return evennessOf(this.#times);
+  }
+
+  /** From each key to the next one */
+  get gaps() {
+    return (changesOf(this.#times) ?? []).map((change, step) => {
+      const { held, next } = this.namesFrom(step);
+
+      return { from: held, to: next, change };
+    });
+  }
+
+  /** False when it is not known yet if a key that is down overlaps too long */
+  get isTimingKnown() {
+    return [...this.#sounding.values()].every(
+      ({ step, nextAt }) => nextAt === undefined || this.overlaps.has(step),
+    );
+  }
+
+  /** The names of a key, and of the key after it */
+  namesFrom(step: number) {
+    const nameOf = (index: number) => this.question.steps[index]?.names[0] ?? "";
+
+    return { held: nameOf(step), next: nameOf(step + 1) };
+  }
+
+  #findOverlaps(time: number) {
+    for (const { step, nextAt = time } of this.#sounding.values()) {
+      if (time - nextAt > LONGEST_OVERLAP_MS) this.overlaps.add(step);
+    }
+  }
+
   get #keys() {
     return this.question.steps[this.step]?.keys ?? [];
   }
 
-  press(key: number) {
+  pause() {
+    this.#wasPaused ||= this.#times.length > 0;
+  }
+
+  press(key: number, time: number) {
     if (this.step === 0 && this.pressed.size === 0 && this.#down.size === 0) this.#moveTo(key);
 
     const keys = this.#keys;
     const isRight = keys.includes(key);
 
     if (keys.length === 1) {
-      if (isRight) this.#finishStep();
-      else this.#countMistake();
+      if (isRight) {
+        this.#findOverlaps(time);
+        for (const sounding of this.#sounding.values()) sounding.nextAt ??= time;
+        this.#sounding.set(key, { step: this.step });
+        this.#times.push(time);
+        this.#finishStep();
+      } else {
+        this.#countMistake();
+      }
 
       return isRight ? "hit" : "wrong";
     }
@@ -129,7 +187,10 @@ class Progress {
     return isRight ? "hit" : "wrong";
   }
 
-  release(key: number) {
+  release(key: number, time: number) {
+    if (this.#sounding.has(key)) this.#findOverlaps(time);
+    this.#sounding.delete(key);
+
     if (!this.#down.has(key)) return;
 
     // all keys were right, but the user lets go of a chord that has too few of them
@@ -230,12 +291,17 @@ export class DrillSession {
 
   @tracked answered = 0;
   @tracked answeredWithoutMistake = 0;
+  /** Of the last exercise that needs even timing. It stays when the next one is asked. */
+  @tracked timing: Timing | undefined;
 
   /** A new value asks a new question */
   @tracked private turn = 0;
 
   /** The question to ask again in this turn */
   #repeated: { drill: Drill; question: Question } | undefined;
+
+  /** It is done, but a key that is still down can be an overlap */
+  #unscored: Progress | undefined;
 
   #lastTitle = "";
   #held = trackedMap<number, "hit" | "wrong">();
@@ -380,10 +446,17 @@ export class DrillSession {
 
   isRoot = (midi: number) => pitchClass(midi) === this.root;
 
-  /** What was wrong with the last chord */
+  /** What was wrong with the last chord, or with the last key of a scale */
   get feedback() {
     const { progress } = this;
     const wrongChord = progress?.wrongChord;
+    const overlap = [...(progress?.overlaps ?? [])].at(-1);
+
+    if (progress?.drill.hasEvenTiming && overlap !== undefined) {
+      const { held, next } = progress.namesFrom(overlap);
+
+      return `${held} was still down after you pressed ${next}. Let go of it sooner.`;
+    }
 
     if (!wrongChord) return;
 
@@ -506,6 +579,7 @@ export class DrillSession {
 
   pause = () => {
     this.isPaused = true;
+    this.progress?.pause();
   };
 
   resume = () => {
@@ -582,19 +656,21 @@ export class DrillSession {
     });
   };
 
-  #press = (midi: number, velocity: number) => {
+  #press = (midi: number, velocity: number, time: number) => {
     this.#services.audio.pressKey(midi, velocity);
 
     const { progress } = this;
 
     if (this.isPaused || !progress || progress.isDone) return;
 
-    this.#held.set(midi, progress.press(midi));
+    this.#held.set(midi, progress.press(midi, time));
 
     if (!progress.isDone) return;
 
     this.answered++;
     if (progress.mistakes === 0) this.answeredWithoutMistake++;
+    this.#unscored = progress;
+    this.#scoreTiming();
 
     if (this.isRepeating) {
       this.#repeat(progress);
@@ -605,10 +681,32 @@ export class DrillSession {
     }
   };
 
-  #release = (midi: number) => {
+  #scoreTiming() {
+    const done = this.#unscored;
+
+    if (!done?.isTimingKnown) return;
+
+    this.#unscored = undefined;
+
+    const { drill, question, timingScore, evenness, gaps, overlaps } = done;
+
+    if (!drill.hasEvenTiming || timingScore === undefined || evenness === undefined) return;
+
+    this.timing = {
+      title: question.title,
+      days: addScore(question.title, timingScore),
+      gaps,
+      cost: { uneven: 100 - evenness, overlaps: evenness - timingScore },
+      overlaps: [...overlaps].map((step) => done.namesFrom(step)),
+    };
+  }
+
+  #release = (midi: number, time: number) => {
     this.#services.audio.releaseKey(midi);
     this.#held.delete(midi);
-    this.progress?.release(midi);
+    this.#unscored?.release(midi, time);
+    this.#scoreTiming();
+    this.progress?.release(midi, time);
   };
 
   keyState = (midi: number) => {

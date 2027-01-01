@@ -75,6 +75,8 @@ export interface Drill {
   isByEar: boolean;
   /** If its questions are in a key. The others always have their sharps and flats on the notes. */
   hasKeySignature?: boolean;
+  /** If the time between the keys has to be equal */
+  hasEvenTiming?: boolean;
   /** If the staff keeps one size, with room for the highest and the lowest question */
   hasFixedStaff?: boolean;
 }
@@ -239,6 +241,7 @@ export const DRILLS: readonly Drill[] = [
     id: "scales",
     name: "Scales",
     task: "Play one octave up, and back down.",
+    hasEvenTiming: true,
     items: SCALES.map(({ name, ...scale }) => ({
       name,
       asks: [askLine(`${name}${name === "Chromatic" ? " scale" : ""}`, scale)],
