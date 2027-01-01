@@ -15,8 +15,13 @@ export function pitchClass(midi: number) {
   return midi % 12;
 }
 
+/** Without the octave */
+export function pitchName(midi: number) {
+  return NAMES[pitchClass(midi)] ?? "";
+}
+
 export function noteName(midi: number) {
-  return `${NAMES[pitchClass(midi)]}${Math.floor(midi / 12) - 1}`;
+  return `${pitchName(midi)}${Math.floor(midi / 12) - 1}`;
 }
 
 export function isBlackKey(midi: number) {

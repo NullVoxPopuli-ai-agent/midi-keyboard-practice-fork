@@ -1,4 +1,5 @@
 import { readSetting, writeSetting } from "#utils/storage.ts";
+import { dateOf } from "#utils/time.ts";
 
 const HISTORY_KEY = "evenness";
 
@@ -79,7 +80,7 @@ export function addScore(title: string, percent: number, now = new Date()): read
   // read again each time, because another tab can have new scores
   const history = readSetting<History>(HISTORY_KEY, {}, isHistory);
   const days = history[title] ?? [];
-  const date = now.toLocaleDateString("en-CA");
+  const date = dateOf(now);
   const last = days.at(-1);
   const updated =
     last?.date === date

@@ -16,8 +16,9 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   The root of a chord, a scale, or an interval has an "R" on the piano and next to its name.
   The exercise shows as sheet music above the piano. By ear, it shows after the answer.
   For notes, "By ear" plays one random note after the other, and never shows sheet music. The name of a note shows when you find it.
+  The notes drill remembers the first key that you press for each note, and keeps "By ear" apart. It shows how often that key was right and how many keys away it was, for each day and for each note. A repeat, or a note whose key was lit, does not count.
   Its sharps and flats are on the notes. For scales and progressions, "Key signature" puts them at the start of the staff instead.
-  "Show the keys" lights up the keys.
+  "Show the keys" lights up the keys. Without it, they light up after three mistakes.
   "Fingers" draws your left or right hand on the piano, and puts a finger number next to each note. 1 is the thumb. Scales and arpeggios have the usual fingers from scale books.
   For scales, "Whole keyboard" goes from the lowest to the highest root on your controller and back, instead of one octave. The notes show two octaves at a time.
   Each scale that you finish gets a score for even timing. 100% is the same time between all keys, at any tempo. 90% means that the gaps are on average 10% longer or shorter than the average gap.
@@ -58,6 +59,7 @@ Without a controller, you can click the keys on the screen.
 - `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.
 - `app/routes/fundamentals/drill/fingering`: decides which finger plays which key. `hand-pose`, next to it, finds the position and the turn that reach those keys, and `hand-shape` draws the hand.
 - `app/routes/fundamentals/drill/evenness`: turns the times of the keys into the score for even timing, and remembers it.
+- `app/routes/fundamentals/drill/guesses`: counts the first guesses of the notes drill by day and by note, and remembers them.
 - `app/utils/beat-engine`: compares the pads that you hit with a beat. Like the practice engine, it has no clock and no sound.
 - `app/routes/drums/beat/beats`: the beats, written as text. `challenge`, next to it, makes the random ones.
 - `app/routes/song/time-judge`: compares the keys that you press with a song that does not wait, also across repeats.
