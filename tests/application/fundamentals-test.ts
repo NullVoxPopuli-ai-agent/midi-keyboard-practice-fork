@@ -280,6 +280,24 @@ module("Application | fundamentals", function (hooks) {
     );
   });
 
+  test("the staff has one size for all notes", async function (assert) {
+    const SHEET = "[data-test-sheet] svg";
+    const widths = new Map<string, number>();
+
+    await visit("/fundamentals/notes");
+    await waitFor(SHEET);
+
+    for (let asked = 0; asked < 60; asked++) {
+      const title = find(TITLE)?.textContent.trim() ?? "";
+
+      widths.set(title, find(SHEET)?.getBoundingClientRect().width ?? 0);
+      await click(control("button", "Skip"));
+    }
+
+    assert.true(widths.size > 10, `${widths.size} different notes`);
+    assert.strictEqual(new Set(widths.values()).size, 1, [...widths].join(" "));
+  });
+
   test("by ear, the sheet music shows only with the keys, or after the answer", async function (assert) {
     const SHEET = "[data-test-sheet]";
 

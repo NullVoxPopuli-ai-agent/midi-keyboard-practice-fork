@@ -36,7 +36,7 @@ export interface Anchor {
   x: number;
 }
 
-const CLEFS = ["treble", "bass"] as const;
+export const CLEFS = ["treble", "bass"] as const;
 
 /** The first bar also has the clef, the key, and the time signature */
 const FIRST_BAR_EXTRA = 70;

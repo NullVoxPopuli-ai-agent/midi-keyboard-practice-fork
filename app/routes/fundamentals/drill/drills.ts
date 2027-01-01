@@ -75,6 +75,8 @@ export interface Drill {
   isByEar: boolean;
   /** If its questions are in a key. The others always have their sharps and flats on the notes. */
   hasKeySignature?: boolean;
+  /** If the staff keeps one size, with room for the highest and the lowest question */
+  hasFixedStaff?: boolean;
 }
 
 function toStep(
@@ -204,6 +206,7 @@ export const DRILLS: readonly Drill[] = [
     items: [{ name: "All notes", asks: [askNote] }],
     start: ["All notes"],
     isByEar: false,
+    hasFixedStaff: true,
   },
   {
     id: "intervals",
