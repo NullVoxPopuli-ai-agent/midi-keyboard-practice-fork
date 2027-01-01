@@ -231,6 +231,55 @@ module("Application | fundamentals", function (hooks) {
     assert.dom(checkbox("Key signature")).isChecked("it is remembered");
   });
 
+  test("a sharp or a flat does not move its note", async function (assert) {
+    const SHEET = "[data-test-sheet]";
+    const staff = () => find(`${SHEET} svg`)?.getBoundingClientRect() ?? new DOMRect();
+    // the sign is a part of the element, to the left of the note
+    const noteXs = () =>
+      findAll(`${SHEET} .vf-notehead`).map(
+        (note) => note.getBoundingClientRect().right - staff().left,
+      );
+    const isClose = (a = NaN, b = NaN) => Math.abs(a - b) < 0.5;
+    const askFor = async (pitch: string, title: string) => {
+      await fillIn("select", pitch);
+
+      for (let tries = 0; tries < 200; tries++) {
+        if (find(TITLE)?.textContent.trim() === title) return;
+        await click(control("button", "Skip"));
+      }
+
+      throw new Error(`Never asked: ${title}`);
+    };
+
+    await visit("/fundamentals/notes");
+    await waitFor(`${SHEET} svg`);
+
+    await askFor("0", "C4");
+
+    const [natural] = noteXs();
+    const { width } = staff();
+
+    await askFor("1", "C♯4 or D♭4");
+
+    const [sharp] = noteXs();
+
+    assert.true(isClose(natural, sharp), `${natural} and ${sharp}`);
+    assert.strictEqual(staff().width, width, "the staff has the same size");
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "8");
+    await waitFor(`${SHEET} svg`);
+
+    const wayUp = noteXs().slice(0, 8);
+    const gaps = wayUp.slice(1).map((x, index) => x - (wayUp[index] ?? 0));
+
+    assert.strictEqual(gaps.length, 7);
+    assert.true(
+      gaps.every((gap) => isClose(gap, gaps[0])),
+      `the same distance between all notes: ${gaps.join(", ")}`,
+    );
+  });
+
   test("by ear, the sheet music shows only with the keys, or after the answer", async function (assert) {
     const SHEET = "[data-test-sheet]";
 

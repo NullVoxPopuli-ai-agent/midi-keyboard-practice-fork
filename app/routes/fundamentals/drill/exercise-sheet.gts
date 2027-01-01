@@ -73,6 +73,7 @@ export class ExerciseSheet extends Component<Signature> {
       width: Math.min(size.width, natural * SPACING * scale),
       ink: COLORS.ink,
       hasTime: false,
+      isEven: true,
       colorOf: (_, start) => {
         const index = starts.indexOf(start);
 
