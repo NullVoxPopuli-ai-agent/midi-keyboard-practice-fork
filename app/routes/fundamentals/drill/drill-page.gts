@@ -169,7 +169,7 @@ export class DrillPage extends Component<Signature> {
             Random from all drills
           </label>
 
-          {{#unless this.session.isRandom}}
+          {{#unless (or this.session.isRandom this.session.isNoteByEar)}}
             <label>
               <input
                 type="checkbox"
@@ -200,7 +200,7 @@ export class DrillPage extends Component<Signature> {
                 {{/each}}
               </select>
             </label>
-          {{else if (not this.session.isRandom)}}
+          {{else if (not (or this.session.isRandom this.session.isNoteByEar))}}
             <label>
               {{if (eq @drill.id "notes") "Note" "Root"}}
               <select {{on "change" this.chooseRoot}}>

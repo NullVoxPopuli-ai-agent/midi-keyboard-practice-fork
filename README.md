@@ -15,6 +15,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   They only ask for keys that your controller has. You can also do most of them by ear.
   The root of a chord, a scale, or an interval has an "R" on the piano and next to its name.
   The exercise shows as sheet music above the piano. By ear, it shows after the answer.
+  For notes, "By ear" plays one random note after the other, and never shows sheet music. The name of a note shows when you find it.
   Its sharps and flats are on the notes. For scales and progressions, "Key signature" puts them at the start of the staff instead.
   "Show the keys" lights up the keys.
   For scales, "Whole keyboard" goes from the lowest to the highest root on your controller and back, instead of one octave. The notes show two octaves at a time.

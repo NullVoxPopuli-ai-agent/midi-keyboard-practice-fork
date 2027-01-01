@@ -340,7 +340,9 @@ export class DrillSession {
     const keyboard = this.#services.keyboard.range;
 
     if (!isRandom) {
-      return [{ drill: this.#own, kinds: this.#kindsFor(this.rootPitch) }];
+      const rootPitch = this.isNoteByEar ? undefined : this.rootPitch;
+
+      return [{ drill: this.#own, kinds: this.#kindsFor(rootPitch) }];
     }
 
     return DRILLS.filter((drill) => drill.isByEar || !this.isByEar)
@@ -360,14 +362,19 @@ export class DrillSession {
     return this.wantsWholeKeyboard && !this.isRandom && this.#own.wholeKeyboardTask !== undefined;
   }
 
+  /** The note is the whole answer, so a chosen note, the circle, or a repeat would give it away */
+  get isNoteByEar() {
+    return this.isByEar && !this.isRandom && this.#own.id === "notes";
+  }
+
   /** Goes on to the next root on the circle of fifths */
   get isCircle() {
-    return this.wantsCircle && !this.isRandom;
+    return this.wantsCircle && !this.isRandom && !this.isNoteByEar;
   }
 
   /** The same question comes again until the user skips it */
   get isRepeating() {
-    return !this.isRandom && !this.isRandomInDrill && !this.isCircle;
+    return !this.isRandom && !this.isRandomInDrill && !this.isCircle && !this.isNoteByEar;
   }
 
   /** The drill of the question */
@@ -450,6 +457,9 @@ export class DrillSession {
 
   /** By ear, the sheet is the answer too, unless the user asked to see the keys */
   get isSheetShown() {
+    // a single note is only for the ear, also after the answer
+    if (this.isByEar && this.drill.id === "notes") return false;
+
     return this.showsKeys || !this.isTitleHidden;
   }
 
