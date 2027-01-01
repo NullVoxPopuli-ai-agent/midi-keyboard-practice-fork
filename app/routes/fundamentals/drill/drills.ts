@@ -73,6 +73,8 @@ export interface Drill {
   hidesRoot?: boolean;
   /** If it makes sense to hear the question instead of reading it */
   isByEar: boolean;
+  /** If its questions are in a key. The others always have their sharps and flats on the notes. */
+  hasKeySignature?: boolean;
 }
 
 function toStep(
@@ -240,6 +242,7 @@ export const DRILLS: readonly Drill[] = [
     })),
     start: ["Major"],
     isByEar: true,
+    hasKeySignature: true,
   },
   {
     id: "arpeggios",
@@ -262,6 +265,7 @@ export const DRILLS: readonly Drill[] = [
     })),
     start: ["I – IV – V – I"],
     isByEar: false,
+    hasKeySignature: true,
   },
 ];
 

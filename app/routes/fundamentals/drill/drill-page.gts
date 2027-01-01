@@ -64,6 +64,10 @@ export class DrillPage extends Component<Signature> {
     return this.session.isRandom || this.args.drill.isByEar;
   }
 
+  get canHaveKeySignature() {
+    return this.session.isRandom || this.args.drill.hasKeySignature;
+  }
+
   get hasRoot() {
     return this.session.root !== undefined;
   }
@@ -182,6 +186,17 @@ export class DrillPage extends Component<Signature> {
             />
             Show the keys
           </label>
+
+          {{#if this.canHaveKeySignature}}
+            <label>
+              <input
+                type="checkbox"
+                checked={{this.session.showsKeySignature}}
+                {{on "change" this.session.toggleKeySignature}}
+              />
+              Key signature
+            </label>
+          {{/if}}
 
           {{#if this.canBeByEar}}
             <label>

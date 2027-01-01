@@ -30,9 +30,9 @@ export class ExerciseSheet extends Component<Signature> {
 
   @cached
   get exercise() {
-    const { question } = this.args.session;
+    const { question, showsKeySignature } = this.args.session;
 
-    return question && toExercise(question);
+    return question && toExercise(showsKeySignature ? question : { ...question, sharps: 0 });
   }
 
   measure = modifier((element: HTMLElement) => {
