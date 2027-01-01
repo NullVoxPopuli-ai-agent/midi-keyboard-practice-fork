@@ -23,6 +23,7 @@ const MISTAKES_BEFORE_HELP = 3;
 
 const RANDOM_KEY = "random-fundamentals";
 const RANDOM_IN_DRILL_KEY = "random-in-drill";
+const KEY_SIGNATURE_KEY = "key-signature";
 const isBoolean = (value: unknown) => typeof value === "boolean";
 
 const SECONDS_PER_STEP = 0.4;
@@ -207,6 +208,8 @@ export class DrillSession {
   @tracked hasExtra = false;
   @tracked rootPitch: number | undefined;
   @tracked showsKeys = false;
+  /** Without it, each note on the sheet has its own sharp or flat */
+  @tracked showsKeySignature = readSetting(KEY_SIGNATURE_KEY, false, isBoolean);
   @tracked isByEar = false;
   @tracked isPaused = false;
 
@@ -402,6 +405,11 @@ export class DrillSession {
 
   toggleShowsKeys = () => {
     this.showsKeys = !this.showsKeys;
+  };
+
+  toggleKeySignature = () => {
+    this.showsKeySignature = !this.showsKeySignature;
+    writeSetting(KEY_SIGNATURE_KEY, this.showsKeySignature);
   };
 
   toggleByEar = () => {

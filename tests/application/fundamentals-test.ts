@@ -196,6 +196,41 @@ module("Application | fundamentals", function (hooks) {
     assert.strictEqual(rootMarks(), 4, "one in each chord");
   });
 
+  test("the flats are on the notes, or in the key signature", async function (assert) {
+    const SHEET = "[data-test-sheet]";
+    const FLAT = "\uE260";
+    const flats = () => {
+      const all = findAll(`${SHEET} text`).filter((text) => text.textContent.includes(FLAT));
+      const onNotes = all.filter((text) => text.closest(".vf-stavenote")).length;
+
+      return { onNotes, inKey: all.length - onNotes };
+    };
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "8");
+    await waitFor(`${SHEET} svg`);
+
+    const title = find(TITLE)?.textContent.trim();
+
+    assert.strictEqual(title, "A♭ major");
+    assert.dom(checkbox("Key signature")).isNotChecked();
+    assert.deepEqual(flats(), { onNotes: 9, inKey: 0 }, "5 on the way up, and 4 on the way down");
+
+    await click(checkbox("Key signature"));
+    assert.deepEqual(flats(), { onNotes: 0, inKey: 4 });
+    assert.dom(TITLE).hasText(title ?? "", "the exercise stays");
+
+    await visit("/fundamentals/chords");
+    assert.dom("main").exists();
+    assert.false(
+      findAll("label").some((label) => label.textContent.trim() === "Key signature"),
+      "a chord is in no key",
+    );
+
+    await visit("/fundamentals/progressions");
+    assert.dom(checkbox("Key signature")).isChecked("it is remembered");
+  });
+
   test("by ear, the sheet music shows only with the keys, or after the answer", async function (assert) {
     const SHEET = "[data-test-sheet]";
 

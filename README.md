@@ -15,6 +15,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   They only ask for keys that your controller has. You can also do most of them by ear.
   The root of a chord, a scale, or an interval has an "R" on the piano and next to its name.
   The exercise shows as sheet music above the piano. By ear, it shows after the answer.
+  Its sharps and flats are on the notes. For scales and progressions, "Key signature" puts them at the start of the staff instead.
   "Show the keys" lights up the keys.
   An exercise repeats until you skip it. "Random from this drill" and "Random from all drills" go on to a random one instead.
 - **Drums**: beats for the 8 pads of your controller. Each pad has a lane, and its notes scroll up to a target, like in DDR. The scroll speed can be changed without the tempo. The Grid view shows the whole beat at once.
