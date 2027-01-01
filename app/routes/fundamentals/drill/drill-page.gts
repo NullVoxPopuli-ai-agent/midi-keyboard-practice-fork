@@ -258,7 +258,7 @@ export class DrillPage extends Component<Signature> {
             <label>
               Fingers
               <select data-test-hand-choice {{on "change" this.chooseHand}}>
-                <option value="">Off</option>
+                <option value="">Hidden</option>
                 <option value="left" selected={{this.isChosenHand "left"}}>Left hand</option>
                 <option value="right" selected={{this.isChosenHand "right"}}>Right hand</option>
               </select>

@@ -760,6 +760,7 @@ module("Application | fundamentals", function (hooks) {
 
     await visit("/fundamentals/scales");
     await fillIn("select", "0");
+    assert.dom(`${CHOICE} option:checked`).hasText("Hidden", "the default");
     assert.dom(HAND).doesNotExist();
 
     await fillIn(CHOICE, "right");
