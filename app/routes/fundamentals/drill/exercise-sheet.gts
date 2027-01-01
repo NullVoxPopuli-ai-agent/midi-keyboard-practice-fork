@@ -30,9 +30,11 @@ export class ExerciseSheet extends Component<Signature> {
 
   @cached
   get exercise() {
-    const { question, showsKeySignature } = this.args.session;
+    const { question, page, showsKeySignature } = this.args.session;
 
-    return question && toExercise(showsKeySignature ? question : { ...question, sharps: 0 });
+    return (
+      question && toExercise({ steps: page.steps, sharps: showsKeySignature ? question.sharps : 0 })
+    );
   }
 
   /** The highest and the lowest key that each staff needs room for */
@@ -73,7 +75,8 @@ export class ExerciseSheet extends Component<Signature> {
 
     const { measures, clef } = exercise;
     const starts = startsOf(exercise);
-    const step = session.progress?.step ?? 0;
+    const { page } = session;
+    const step = (session.progress?.step ?? 0) - page.start;
     const layout = { reach, maxHeight: size.height };
     const natural = naturalWidth(measures);
     // the staff that needs more room sets the size of both
@@ -102,8 +105,7 @@ export class ExerciseSheet extends Component<Signature> {
       },
       rootColor: COLORS.root,
       isRoot: ({ midi }, start) =>
-        session.isRootShown &&
-        session.question?.steps[starts.indexOf(start)]?.root === pitchClass(midi),
+        session.isRootShown && page.steps[starts.indexOf(start)]?.root === pitchClass(midi),
     });
 
     const band = element.previousElementSibling;

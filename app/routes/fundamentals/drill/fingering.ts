@@ -51,8 +51,17 @@ function chordFingers(keys: readonly number[]): number[] {
   return [1, 2, last <= 2 ? 4 : 3, 5];
 }
 
-/** From a root to the next one, both included */
+/** From a root to a higher one, both included */
 function runFingers(keys: readonly number[]): number[] {
+  const size = keys.indexOf((keys[0] ?? 0) + 12);
+  const octave = octaveFingers(keys.slice(0, size + 1));
+
+  // on the last key, the hand does not have to go on
+  return keys.map((_, index) => octave[index === keys.length - 1 ? size : index % size] ?? 1);
+}
+
+/** From a root to the next one, both included */
+function octaveFingers(keys: readonly number[]): number[] {
   const octave = keys.slice(0, -1);
 
   if (octave.length === 12) return keys.map(chromaticFinger);
@@ -127,7 +136,12 @@ function thumbsOfScale(octave: readonly number[]): number[] {
 
   return starts
     .flatMap((first) => [3, 4, 2].map((distance) => [first, first + distance]))
-    .filter(([first = 0, second = 0]) => second < length && length - (second - first) <= 4)
+    .filter(([first = 0, second = 0]) => {
+      const rest = length - (second - first);
+
+      // with one key left, the thumb would play two keys in a row
+      return second < length && rest >= 2 && rest <= 4;
+    })
     .reduce((best, pair) => (cost(pair) < cost(best) ? pair : best));
 }
 

@@ -53,16 +53,20 @@ export interface Question {
    * Only for a title that names no octave, because then every octave is right.
    */
   move?: (keys: number) => Question;
+  /** A long question shows in parts. Each part starts with the last step of the part before. */
+  stepsPerPage?: number;
 }
 
-/** Makes the question for a root key */
-type Ask = (rootMidi: number) => Question;
+/** Makes the question for a root key. Only a drill with a `wholeKeyboardTask` uses the octaves. */
+type Ask = (rootMidi: number, octaves?: number) => Question;
 
 export interface Drill {
   id: string;
   name: string;
   /** What to do, in one sentence */
   task: string;
+  /** The task when its questions go over all octaves of the keyboard. Without it, they can not. */
+  wholeKeyboardTask?: string;
   /** What the user can choose from, such as the kinds of chords */
   items: readonly { name: string; asks: readonly Ask[]; extraAsks?: readonly Ask[] }[];
   /** The items that are on at first */
@@ -99,6 +103,11 @@ function toStep(
 }
 
 const UNISON: Tone = { letters: 0, keys: 0 };
+
+const raise = ({ letters, keys }: Tone, octaves: number): Tone => ({
+  letters: letters + OCTAVE.letters * octaves,
+  keys: keys + OCTAVE.keys * octaves,
+});
 
 const anyOctave =
   (ask: Ask): Ask =>
@@ -159,14 +168,23 @@ const askChord = (chord: Formula, inversion: number): Ask =>
 
 const askLine =
   (name: string, { up, down = up, signature }: Omit<Scale, "name">): Ask =>
-  (midi) => {
+  (midi, octaves = 1) => {
     const root = bestRoot(midi, [...up, ...down]);
-    const steps = [...up, OCTAVE, ...down.toReversed()].map((tone) => toStep(root, midi, [tone]));
+    const repeat = (tones: readonly Tone[]) =>
+      Array.from({ length: octaves }, (_, octave) =>
+        tones.map((tone) => raise(tone, octave)),
+      ).flat();
+    const steps = [...repeat(up), raise(UNISON, octaves), ...repeat(down).toReversed()].map(
+      (tone) => toStep(root, midi, [tone]),
+    );
+    const title = `${toneName(root, UNISON)} ${name.toLowerCase()}`;
 
     return {
-      title: `${toneName(root, UNISON)} ${name.toLowerCase()}`,
+      // the scores are saved by title, and more octaves are another exercise
+      title: octaves === 1 ? title : `${title}, ${octaves} octaves`,
       clue: startsOn(steps[0]),
       steps,
+      stepsPerPage: up.length + down.length,
       sharps: signature === undefined ? 0 : sharpsOf(root, signature),
     };
   };
@@ -241,6 +259,7 @@ export const DRILLS: readonly Drill[] = [
     id: "scales",
     name: "Scales",
     task: "Play one octave up, and back down.",
+    wholeKeyboardTask: "Play up to the highest root on your keyboard, and back down.",
     hasEvenTiming: true,
     items: SCALES.map(({ name, ...scale }) => ({
       name,
@@ -286,6 +305,8 @@ export interface Choices {
   /** 0 is C, and 11 is B. Without it, every key can be the root. */
   rootPitch: number | undefined;
   keyboard: NoteRange;
+  /** From the lowest to the highest root on the keyboard, instead of one octave */
+  isWholeKeyboard?: boolean;
 }
 
 /**
@@ -295,7 +316,7 @@ export interface Choices {
  * first pick a list, and then a question in it.
  */
 export function questionsFor(choices: Choices): Question[][] {
-  const { drill, items, hasExtra, rootPitch, keyboard } = choices;
+  const { drill, items, hasExtra, rootPitch, keyboard, isWholeKeyboard } = choices;
   const asks = drill.items
     .filter((item) => items.has(item.name))
     .flatMap((item) => [...item.asks, ...(hasExtra ? (item.extraAsks ?? []) : [])]);
@@ -305,9 +326,22 @@ export function questionsFor(choices: Choices): Question[][] {
     (_, index) => keyboard.low + index,
   ).filter((midi) => rootPitch === undefined || midi % 12 === rootPitch);
 
+  if (isWholeKeyboard) {
+    const octavesFrom = (midi: number) => Math.floor((keyboard.high - midi) / OCTAVE.keys);
+    const lowest = roots.filter(
+      (midi) => midi < keyboard.low + OCTAVE.keys && octavesFrom(midi) > 0,
+    );
+
+    return asks
+      .map((ask) => lowest.map((midi) => ask(midi, octavesFrom(midi))))
+      .filter((questions) => questions.length > 0);
+  }
+
   return asks
     .map((ask) => {
-      const questions = roots.map(ask).filter((question) => isPlayable(question, keyboard));
+      const questions = roots
+        .map((midi) => ask(midi))
+        .filter((question) => isPlayable(question, keyboard));
       const comfortable = questions.filter((question) => isPlayable(question, COMFORTABLE));
 
       return comfortable.length > 0 ? comfortable : questions;

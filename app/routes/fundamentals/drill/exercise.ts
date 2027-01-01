@@ -16,7 +16,7 @@ export interface Exercise {
  * The drills have no rhythm, so notes that are alone are quarter notes, with a bar for the way up
  * and one for the way down. Each chord is a whole note in its own bar.
  */
-export function toExercise({ steps, sharps }: Question): Exercise {
+export function toExercise({ steps, sharps }: Pick<Question, "steps" | "sharps">): Exercise {
   const keys = steps.flatMap((step) => step.keys).toSorted((a, b) => a - b);
   const clef = (keys[Math.floor(keys.length / 2)] ?? MIDDLE_C) >= MIDDLE_C ? "treble" : "bass";
   const isLine = steps.length > 1 && steps.every((step) => step.keys.length === 1);
@@ -52,9 +52,11 @@ export function toExercise({ steps, sharps }: Question): Exercise {
 /** In a new bar, the sharps and flats show again, so nobody has to remember them from the way up */
 function upAndDown(steps: readonly Step[]) {
   const keys = steps.map((step) => step.keys[0] ?? 0);
-  const top = keys.indexOf(Math.max(...keys)) + 1;
+  const top = keys.indexOf(Math.max(...keys));
+  // a page of a long scale can have only the way down
+  const end = top === 0 ? steps.length : top + 1;
 
-  return [steps.slice(0, top), steps.slice(top)].filter((bar) => bar.length > 0);
+  return [steps.slice(0, end), steps.slice(end)].filter((bar) => bar.length > 0);
 }
 
 function toSymbol(step: Step, position: number, length: number, value: NoteValue): Symbol {

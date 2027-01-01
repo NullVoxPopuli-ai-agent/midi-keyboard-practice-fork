@@ -82,6 +82,10 @@ export class DrillPage extends Component<Signature> {
     return this.session.isRandom || this.args.drill.hasEvenTiming;
   }
 
+  get canSpanKeyboard() {
+    return !this.session.isRandom && this.args.drill.wholeKeyboardTask !== undefined;
+  }
+
   get hasRoot() {
     return this.session.root !== undefined;
   }
@@ -117,6 +121,12 @@ export class DrillPage extends Component<Signature> {
 
     this.session.setHand(value === "left" || value === "right" ? value : undefined);
   };
+
+  get steps() {
+    const { start, steps } = this.session.page;
+
+    return steps.map((step, offset) => ({ step, index: start + offset }));
+  }
 
   isPast = (index: number) => index < (this.session.progress?.step ?? 0);
 
@@ -234,6 +244,17 @@ export class DrillPage extends Component<Signature> {
             </label>
           {{/if}}
 
+          {{#if this.canSpanKeyboard}}
+            <label>
+              <input
+                type="checkbox"
+                checked={{this.session.isWholeKeyboard}}
+                {{on "change" this.session.toggleWholeKeyboard}}
+              />
+              Whole keyboard
+            </label>
+          {{/if}}
+
           {{#if this.extra}}
             <label>
               <input
@@ -302,7 +323,7 @@ export class DrillPage extends Component<Signature> {
             <p class="task" data-test-task>
               {{! "C major" can be a chord or a scale }}
               {{#if this.session.isRandom}}<strong>{{this.session.drill.name}}:</strong>{{/if}}
-              {{this.session.drill.task}}
+              {{this.session.task}}
             </p>
 
             <h1 class="title" data-test-title>
@@ -314,15 +335,15 @@ export class DrillPage extends Component<Signature> {
             </h1>
 
             <ol class="steps" aria-label="What to play">
-              {{#each this.session.question.steps as |step index|}}
+              {{#each this.steps key="index" as |shown|}}
                 <li
                   class="step"
-                  data-past={{this.isPast index}}
-                  data-current={{this.isCurrent index}}
-                  data-overlap={{this.isOverlap index}}
+                  data-past={{this.isPast shown.index}}
+                  data-current={{this.isCurrent shown.index}}
+                  data-overlap={{this.isOverlap shown.index}}
                 >
-                  {{#if step.label}}<span>{{step.label}}:</span>{{/if}}
-                  {{#each (this.notesOf step index) as |note|}}
+                  {{#if shown.step.label}}<span>{{shown.step.label}}:</span>{{/if}}
+                  {{#each (this.notesOf shown.step shown.index) as |note|}}
                     <span class="note" data-root={{note.isRoot}}>
                       {{~note.name~}}
                       {{~#if note.isRoot}}<RootMark />{{/if~}}
@@ -428,7 +449,7 @@ export class DrillPage extends Component<Signature> {
       }
 
       .switches {
-        gap: 1.5rem;
+        gap: 0.5rem 1rem;
       }
 
       .switches select {

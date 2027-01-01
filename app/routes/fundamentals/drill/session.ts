@@ -15,6 +15,7 @@ import type { Timing } from "./even-timing.gts";
 import type AudioService from "#services/audio.ts";
 import type KeyboardService from "#services/keyboard.ts";
 import type MidiService from "#services/midi.ts";
+import type { NoteRange } from "#utils/range.ts";
 import type { Voice } from "#utils/synth.ts";
 
 /** Long enough to see that the last question is done */
@@ -31,6 +32,7 @@ const CIRCLE_KEY = "circle-of-fifths";
 const CIRCLE_ORDER_KEY = "circle-order";
 const KEY_SIGNATURE_KEY = "key-signature";
 const HAND_KEY = "hand";
+const WHOLE_KEYBOARD_KEY = "whole-keyboard";
 const isBoolean = (value: unknown) => typeof value === "boolean";
 const isHand = (value: unknown) => value === "left" || value === "right";
 
@@ -286,6 +288,7 @@ export class DrillSession {
   @tracked showsKeySignature = readSetting(KEY_SIGNATURE_KEY, false, isBoolean);
   /** The hand to show the fingers of */
   @tracked hand = readSetting<Hand | undefined>(HAND_KEY, undefined, isHand);
+  @tracked private wantsWholeKeyboard = readSetting(WHOLE_KEYBOARD_KEY, false, isBoolean);
   @tracked isByEar = false;
   @tracked isPaused = false;
 
@@ -298,7 +301,7 @@ export class DrillSession {
   @tracked private turn = 0;
 
   /** The question to ask again in this turn */
-  #repeated: { drill: Drill; question: Question } | undefined;
+  #repeated: { drill: Drill; question: Question; keyboard: NoteRange } | undefined;
 
   /** It is done, but a key that is still down can be an overlap */
   #unscored: Progress | undefined;
@@ -332,6 +335,7 @@ export class DrillSession {
       hasExtra: this.hasExtra,
       rootPitch,
       keyboard: this.#services.keyboard.range,
+      isWholeKeyboard: this.isWholeKeyboard,
     });
   }
 
@@ -354,6 +358,11 @@ export class DrillSession {
         };
       })
       .filter(({ kinds }) => kinds.length > 0);
+  }
+
+  /** The questions go over all octaves of the keyboard */
+  get isWholeKeyboard() {
+    return this.wantsWholeKeyboard && !this.isRandom && this.#own.wholeKeyboardTask !== undefined;
   }
 
   /** Goes on to the next root on the circle of fifths */
@@ -382,7 +391,7 @@ export class DrillSession {
     const { keyboard } = this.#services;
     const repeated = this.#repeated;
 
-    if (repeated && isPlayable(repeated.question, keyboard.range)) {
+    if (repeated && this.#canRepeat(repeated)) {
       return new Progress(repeated.drill, repeated.question, keyboard, true);
     }
 
@@ -407,8 +416,29 @@ export class DrillSession {
     return new Progress(from.drill, question, keyboard);
   }
 
+  #canRepeat({ question, keyboard }: { question: Question; keyboard: NoteRange }) {
+    const { range } = this.#services.keyboard;
+
+    // on another keyboard, the scale has other octaves
+    return this.isWholeKeyboard ? keyboard === range : isPlayable(question, range);
+  }
+
   get question() {
     return this.progress?.question;
+  }
+
+  get task() {
+    return (this.isWholeKeyboard && this.drill.wholeKeyboardTask) || this.drill.task;
+  }
+
+  /** The part of the question to show now, because a long one does not fit on the screen */
+  @cached
+  get page() {
+    const { steps = [], stepsPerPage = steps.length } = this.question ?? {};
+    const step = Math.min(this.progress?.step ?? 0, steps.length - 2);
+    const start = Math.max(0, Math.floor(step / stepsPerPage)) * stepsPerPage;
+
+    return { start, steps: steps.slice(start, start + stepsPerPage + 1) };
   }
 
   /** All questions that the drill of this question can ask */
@@ -572,6 +602,12 @@ export class DrillSession {
     writeSetting(KEY_SIGNATURE_KEY, this.showsKeySignature);
   };
 
+  toggleWholeKeyboard = () => {
+    this.wantsWholeKeyboard = !this.wantsWholeKeyboard;
+    writeSetting(WHOLE_KEYBOARD_KEY, this.wantsWholeKeyboard);
+    this.next();
+  };
+
   toggleByEar = () => {
     this.isByEar = !this.isByEar;
     this.next();
@@ -625,7 +661,7 @@ export class DrillSession {
 
   /** Starts at once, so that the user can play it again and again without a break */
   #repeat({ drill, question }: Progress) {
-    this.#repeated = { drill, question };
+    this.#repeated = { drill, question, keyboard: this.#services.keyboard.range };
     this.turn++;
   }
 

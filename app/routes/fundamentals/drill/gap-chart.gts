@@ -20,6 +20,8 @@ const UNEVEN_PERCENT = 10;
 
 /** With more notes, the names do not fit next to each other */
 const MOST_NAMES_IN_ROW = 16;
+/** With more notes, only the names of the roots fit */
+const MOST_NAMES = 2 * MOST_NAMES_IN_ROW;
 
 const describe = (percent: number) => {
   if (percent === 0) return "even";
@@ -39,6 +41,7 @@ export class GapChart extends Component<Signature> {
 
   get bars() {
     const width = this.#width;
+    const space = Math.min(2, width / 4);
 
     return this.args.gaps.map(({ from, to, change }, index) => {
       const percent = Math.round(change * 100);
@@ -46,9 +49,9 @@ export class GapChart extends Component<Signature> {
 
       return {
         // between the names of its two keys
-        x: LEFT + (index + 0.5) * width + 1,
+        x: LEFT + (index + 0.5) * width + space / 2,
         y: change > 0 ? MIDDLE - height : MIDDLE,
-        width: width - 2,
+        width: width - space,
         height,
         left: LEFT + (index + 0.5) * width,
         fullWidth: width,
@@ -62,12 +65,15 @@ export class GapChart extends Component<Signature> {
     const { gaps } = this.args;
     const names = [...gaps.slice(0, 1).map(({ from }) => from), ...gaps.map(({ to }) => to)];
 
-    return names.map((name, index) => ({
+    const isLong = names.length > MOST_NAMES;
+    const all = names.map((name, index) => ({
       // the octave does not fit
       name: name.replace(/-?\d+$/, ""),
       x: LEFT + (index + 0.5) * this.#width,
-      y: names.length > MOST_NAMES_IN_ROW && index % 2 ? HEIGHT - 3 : HEIGHT - 16,
+      y: !isLong && names.length > MOST_NAMES_IN_ROW && index % 2 ? HEIGHT - 3 : HEIGHT - 16,
     }));
+
+    return isLong ? all.filter(({ name }) => name === all[0]?.name) : all;
   }
 
   get label() {
@@ -104,6 +110,8 @@ export class GapChart extends Component<Signature> {
       .chart {
         display: block;
         width: 100%;
+        /* the last name can be wider than its gap */
+        overflow: visible;
       }
 
       .chart text {

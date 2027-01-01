@@ -125,6 +125,51 @@ module("Unit | fundamentals", function () {
     }
   });
 
+  test("a scale can go over the whole keyboard", function (assert) {
+    const [drill] = DRILLS.filter((candidate) => candidate.id === "scales");
+
+    if (!drill) throw new Error("No scales");
+
+    const askAll = (item: string, keyboard: { low: number; high: number }, rootPitch?: number) =>
+      questionsFor({
+        drill,
+        items: new Set([item]),
+        hasExtra: false,
+        rootPitch,
+        keyboard,
+        isWholeKeyboard: true,
+      }).flat();
+    const keysOf = (question: Question | undefined) =>
+      question?.steps.flatMap((step) => step.keys) ?? [];
+
+    const [cMajor, ...others] = askAll("Major", PIANO, 0);
+
+    assert.deepEqual(others, [], "there is only one place for each root");
+    assert.strictEqual(cMajor?.title, "C major, 7 octaves");
+    assert.strictEqual(keysOf(cMajor).length, 99);
+    assert.strictEqual(Math.min(...keysOf(cMajor)), 24);
+    assert.strictEqual(Math.max(...keysOf(cMajor)), 108);
+
+    const [melodic] = askAll("Melodic minor", { low: 45, high: 69 }, 9);
+
+    assert.deepEqual(
+      melodic?.steps.flatMap((step) => step.names),
+      [
+        ...["A2", "B2", "C3", "D3", "E3", "F♯3", "G♯3"],
+        ...["A3", "B3", "C4", "D4", "E4", "F♯4", "G♯4", "A4"],
+        ...["G4", "F4", "E4", "D4", "C4", "B3", "A3"],
+        ...["G3", "F3", "E3", "D3", "C3", "B2", "A2"],
+      ],
+    );
+
+    assert.deepEqual(
+      askAll("Major", TWO_OCTAVES).map(({ title }) => title.includes("2 octaves")),
+      [true, ...Array.from({ length: 11 }, () => false)],
+      "only C has room for two octaves",
+    );
+    assert.deepEqual(askAll("Major", { low: 48, high: 60 }, 2), [], "D does not fit");
+  });
+
   test("nothing to ask when nothing fits", function (assert) {
     const [drill] = DRILLS.filter((candidate) => candidate.id === "scales");
 
@@ -228,6 +273,44 @@ module("Unit | nameKeys", function () {
       ...["54321321", "32143213", "54321321", "21432132", "54321321", "54321321"],
       ...["43213214", "54321321", "32143213", "54321321", "21321432", "43214321"],
     ]);
+  });
+
+  test("a scale over many octaves has the same fingers in each one", function (assert) {
+    const [drill] = DRILLS.filter((candidate) => candidate.id === "scales");
+
+    if (!drill) throw new Error("No scales");
+
+    const askAll = (items: string[], rootPitch?: number) =>
+      questionsFor({
+        drill,
+        items: new Set(items),
+        hasExtra: false,
+        rootPitch,
+        keyboard: { low: 48, high: 84 },
+        isWholeKeyboard: true,
+      }).flat();
+    const wayUp = (root: number, hand: Hand) => {
+      const [question] = askAll(["Major"], root);
+      const fingers = question ? fingersFor(question, hand) : [];
+
+      return fingers.slice(0, (fingers.length + 1) / 2).join("");
+    };
+
+    assert.strictEqual(wayUp(0, "right"), "1231234123123412312345");
+    assert.strictEqual(wayUp(0, "left"), "5432132143213214321321");
+    assert.strictEqual(wayUp(10, "right"), "412312341231234");
+
+    for (const question of askAll(drill.items.map(({ name }) => name))) {
+      for (const hand of ["left", "right"] as const) {
+        const fingers = fingersFor(question, hand).flat();
+
+        assert.strictEqual(fingers.length, question.steps.length);
+        assert.true(
+          fingers.every((finger, i) => finger <= 5 && finger !== fingers[i + 1]),
+          `${hand}, ${question.title}: ${fingers.join("")}`,
+        );
+      }
+    }
   });
 
   test("the chromatic scale has the third finger on all black keys", function (assert) {
