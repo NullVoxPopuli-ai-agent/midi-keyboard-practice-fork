@@ -47,11 +47,11 @@ const FINGER: Profile = [
   [1, 0.8],
 ];
 const THUMB: Profile = [
-  [0, 1.5],
-  [0.25, 1.25],
-  [0.5, 1.02],
-  [0.68, 0.98],
-  [0.84, 1.02],
+  [0, 1.3],
+  [0.38, 1.2],
+  [0.6, 1.02],
+  [0.76, 0.96],
+  [0.88, 1.02],
   [1, 0.86],
 ];
 /** Where the skin between two fingers starts */
@@ -171,7 +171,7 @@ export function targetsOf(
       finger,
       // the left hand is a right hand in a mirror
       x: hand === "right" ? x : -x,
-      top: key.isBlack ? blackEnd - 1.5 : blackEnd - 0.2,
+      top: key.isBlack ? blackEnd - 1.8 : blackEnd - 0.2,
       bottom: key.isBlack ? blackEnd - 0.35 : height - 0.5,
     };
   });
@@ -194,7 +194,7 @@ export function shapeHand(
 
   if (targets.length === 0) return;
 
-  const pose = poseHand(targets, height * BLACK_KEY_HEIGHT + 0.4);
+  const pose = poseHand(targets);
   const toPixels = ({ x, y }: Point): Point => ({ x: x * side * unit, y: y * long });
   const onHand = (x: number, y: number) => toPixels(pose.place({ x, y }));
 
@@ -204,7 +204,7 @@ export function shapeHand(
     const x = tip.x - base.x;
     const y = tip.y - base.y;
     // the joint of the thumb points away from the hand, and the other fingers bend only a little
-    const out = isThumb ? 0.2 : 0.06 * Math.sign(x);
+    const out = isThumb ? 0.13 : 0.06 * Math.sign(x);
     const bend = { x: base.x + x / 2 + y * out, y: base.y + y / 2 - x * out };
 
     return new Bone(
@@ -219,7 +219,7 @@ export function shapeHand(
 
   const fingers = bones.map((bone, index): Finger => {
     const number = index + 1;
-    const joints = index === 0 ? [0.6, 0.65] : [0.47, 0.51, 0.55, 0.76];
+    const joints = index === 0 ? [0.7, 0.735] : [0.47, 0.51, 0.55, 0.76];
 
     return {
       number,
@@ -227,7 +227,7 @@ export function shapeHand(
       angle: bone.angle,
       outline: bone.outline,
       // the thumb has no knuckle on the back of the hand
-      ridge: bone.ridge(index === 0 ? 0.4 : 0),
+      ridge: bone.ridge(index === 0 ? 0.55 : 0),
       creases: joints.map((along) => bone.crease(along)).join(" "),
       width: bone.width,
       isPlaying: placed.get(number)?.isPlaying ?? false,
@@ -254,7 +254,7 @@ export function shapeHand(
   });
   const outside = little.point(WEB, -0.95);
   const inside = index.point(WEB * 0.5, 0.95);
-  const thumbWeb = thumb.point(0.42, -0.95);
+  const thumbWeb = thumb.point(0.58, -0.95);
   const deepWeb = towardWrist(
     { x: mix(thumbWeb.x, inside.x, 0.6), y: mix(thumbWeb.y, inside.y, 0.5) },
     0.3,
@@ -268,7 +268,7 @@ export function shapeHand(
     `L ${at(onHand(1.1, 9))}`,
     `L ${at(onHand(-1, 9))}`,
     `L ${at(onHand(-1.05, 4.2))}`,
-    `C ${at(onHand(-1.05, 3.3))} ${at(thumb.point(-0.1, 1.45))} ${at(thumb.point(0.2, 1.25))}`,
+    `C ${at(onHand(-1.05, 3.3))} ${at(thumb.point(0.15, 1.35))} ${at(thumb.point(0.38, 1.18))}`,
     `L ${at(thumbWeb)}`,
     `Q ${at(deepWeb)} ${at(inside)}`,
     "Z",

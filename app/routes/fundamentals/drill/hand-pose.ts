@@ -30,7 +30,7 @@ export interface HandPose {
 
 /** On the hand, from the thumb to the little finger */
 const BASES: readonly Point[] = [
-  { x: -1.05, y: 1.9 },
+  { x: -0.5, y: 3.2 },
   { x: -1.23, y: 0.1 },
   { x: -0.41, y: 0 },
   { x: 0.41, y: 0.15 },
@@ -46,6 +46,8 @@ const RESTING: readonly Point[] = [
 ];
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+/** The angle of a finger, in radians. 0 points away from the player. */
+const leanOf = (base: Point, tip: Point) => Math.atan2(tip.x - base.x, base.y - tip.y);
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
 /** From its start to its tip */
@@ -54,8 +56,8 @@ const LENGTHS = BASES.map((base, index) => distance(base, RESTING[index] ?? base
 /** How long a finger looks from above. The thumb lies flat, and the others can bend. */
 export const REACH = LENGTHS.map((length, index) =>
   index === 0
-    ? { shortest: length * 0.95, longest: length * 1.03 }
-    : { shortest: length * 0.45, longest: length * 1.12 },
+    ? { shortest: length * 0.96, longest: length * 1.02 }
+    : { shortest: length * 0.45, longest: length * 1.22 },
 );
 
 /** More than this hurts the wrist */
@@ -64,7 +66,7 @@ export const LARGEST_TURN = 0.6;
 /** The steps of the search, from a whole key to less than a pixel */
 const STEPS = [1, 0.5, 0.25, 0.12, 0.06, 0.03, 0.015, 0.007];
 
-export function poseHand(targets: readonly Target[], whiteTop: number): HandPose {
+export function poseHand(targets: readonly Target[]): HandPose {
   const placeWith =
     ([x = 0, y = 0, turn = 0]: readonly number[]) =>
     (onHand: Point): Point => ({
@@ -92,9 +94,18 @@ export function poseHand(targets: readonly Target[], whiteTop: number): HandPose
         const off = y - clamp(y, top, bottom);
         const rest = place(resting);
 
-        return sum + 200 * (wrong ** 2 + off ** 2) + (x - rest.x) ** 2 + 0.2 * (y - rest.y) ** 2;
+        // the thumb swings out easily, but it hurts to spread the other fingers
+        const lean = index === 0 ? 0 : leanOf(place(base), { x, y }) - leanOf(base, resting) - turn;
+        const ease = index === 0 ? 0.25 : 1;
+
+        return (
+          sum +
+          200 * (wrong ** 2 + off ** 2) +
+          ease * ((x - rest.x) ** 2 + 0.2 * (y - rest.y) ** 2) +
+          3 * lean ** 2
+        );
       },
-      4 * turn ** 2 + 1000 * isTooFar ** 2,
+      8 * turn ** 2 + 1000 * isTooFar ** 2,
     );
   };
 
@@ -120,13 +131,8 @@ export function poseHand(targets: readonly Target[], whiteTop: number): HandPose
     }))
     .toSorted((a, b) => a.finger - b.finger);
 
-  /** How far a finger with a key is from where it rests */
-  const spreadOf = ({ finger, tip }: (typeof known)[number]) => {
-    const spread = tip.x - place(RESTING[finger - 1] ?? tip).x;
-
-    // the thumb moves without the others
-    return finger === 1 ? spread / 2 : spread;
-  };
+  const spreadOf = ({ finger, tip }: (typeof known)[number]) =>
+    tip.x - place(RESTING[finger - 1] ?? tip).x;
 
   const tips = RESTING.map((resting, index) => {
     const finger = index + 1;
@@ -134,20 +140,24 @@ export function poseHand(targets: readonly Target[], whiteTop: number): HandPose
 
     if (own) return own.tip;
 
-    const before = known.findLast((one) => one.finger < finger);
-    const after = known.find((one) => one.finger > finger);
-    const from = before ? spreadOf(before) : 0;
-    const to = after ? spreadOf(after) : 0;
-    const part =
-      before && after ? (finger - before.finger) / (after.finger - before.finger) : after ? 0.5 : 0;
     const { x, y } = place(resting);
-    // off the black keys if it can bend that far
-    const bent = place(BASES[index] ?? resting).y - (LENGTHS[index] ?? 0) * 0.7;
 
-    return {
-      x: x + (before || after ? from * (before && after ? 1 - part : 0.5) + to * part : 0),
-      y: index === 0 ? y : Math.max(y, Math.min(whiteTop, bent)),
-    };
+    // the thumb moves without the others, and a finger without a key floats where it is relaxed
+    if (index === 0) return { x, y };
+
+    const before = known.findLast((one) => one.finger > 1 && one.finger < finger);
+    const after = known.find((one) => one.finger > finger);
+
+    if (before && after) {
+      const part = (finger - before.finger) / (after.finger - before.finger);
+
+      return { x: x + spreadOf(before) * (1 - part) + spreadOf(after) * part, y };
+    }
+
+    const near = before ?? after;
+    const pull = near ? spreadOf(near) * 0.5 ** Math.abs(near.finger - finger) : 0;
+
+    return { x: x + pull, y };
   });
 
   return { turn: best[2] ?? 0, tips, bases: BASES.map(place), place };

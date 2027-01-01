@@ -333,7 +333,7 @@ module("Unit | nameKeys", function () {
               // the same keys an octave higher need the same hand
               if (poses.has(id)) return;
 
-              const { tips, bases, turn } = poseHand(targetsOf(placed, hand, PIANO, HEIGHT), 4.75);
+              const { tips, bases, turn } = poseHand(targetsOf(placed, hand, PIANO, HEIGHT));
               const wrong = [...placed.keys()].flatMap((finger) => {
                 const tip = tips[finger - 1] ?? { x: NaN, y: NaN };
                 const base = bases[finger - 1] ?? tip;
@@ -367,11 +367,29 @@ module("Unit | nameKeys", function () {
         keys.map((key, index) => [fingers[index] ?? 1, { key, isPlaying: true }]),
       );
 
-      return poseHand(targetsOf(placed, hand, PIANO, 6.8), 4.75).turn;
+      return poseHand(targetsOf(placed, hand, PIANO, 6.8)).turn;
     };
 
     assert.true(Math.abs(turnOf([60, 64, 67], "right")) < 0.1, "C major");
     assert.true(turnOf([61, 64, 67], "right") > 0.1, "C♯ diminished");
     assert.true(turnOf([65, 69, 73], "left") > 0.1, "F augmented, in the mirror");
+  });
+
+  test("in an octave on black keys, the fingers between float toward the back", function (assert) {
+    for (const hand of ["left", "right"] as const) {
+      const keys = hand === "right" ? [63, 75] : [75, 63];
+      const placed = new Map([
+        [1, { key: keys[0] ?? 0, isPlaying: true }],
+        [5, { key: keys[1] ?? 0, isPlaying: true }],
+      ]);
+      const { tips, bases, turn } = poseHand(targetsOf(placed, hand, PIANO, 6.8));
+      const [thumb, index, middle, ring, little] = tips;
+      const furthest = Math.max(index?.y ?? NaN, middle?.y ?? NaN, ring?.y ?? NaN);
+      const sideways = [1, 2, 3].map((i) => Math.abs((tips[i]?.x ?? NaN) - (bases[i]?.x ?? NaN)));
+
+      assert.true(furthest < Math.min(thumb?.y ?? NaN, little?.y ?? NaN), `${hand}: at the back`);
+      assert.true(Math.max(...sideways) < 1.5, `${hand}: not spread, ${sideways.join(", ")}`);
+      assert.true(Math.abs(turn) < 0.3, `${hand}: almost straight, ${turn}`);
+    }
   });
 });
