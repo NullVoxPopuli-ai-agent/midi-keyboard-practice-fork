@@ -1,13 +1,10 @@
 /** Draws a hand from where its fingers are, in pixels from the top left of the keyboard */
 import { layoutKeys } from "#utils/notes.ts";
 
+import { type Point, poseHand, type Target } from "./hand-pose.ts";
+
 import type { Hand, PlacedFinger } from "./fingering.ts";
 import type { NoteRange } from "#utils/range.ts";
-
-interface Point {
-  x: number;
-  y: number;
-}
 
 export interface Finger {
   number: number;
@@ -35,16 +32,8 @@ export interface HandShape {
 /** As in `piano.gts` */
 const BLACK_KEY_HEIGHT = 0.64;
 
-const NUMBERS = [1, 2, 3, 4, 5] as const;
-
-/** Sizes from a real hand. 1 is the width of a white key. */
-const LENGTHS = [0, 2.7, 3, 2.8, 2.2] as const;
+/** Compared with the width of a white key */
 const WIDTHS = [0.82, 0.7, 0.72, 0.69, 0.6] as const;
-/** How far each finger is from the black keys when it rests on a white key */
-const REST = [0, 0.7, 0.5, 0.65, 1.05] as const;
-/** From the knuckles of the other fingers to the tip of the thumb */
-const THUMB_REACH = 2.5;
-const KNUCKLE_DISTANCE = 0.82;
 
 type Profile = readonly (readonly [along: number, width: number])[];
 
@@ -160,7 +149,33 @@ class Bone {
   }
 }
 
-const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+/** The part of a key that a finger can press. On a white key, it can go in a little between two black keys. */
+export function targetsOf(
+  placed: ReadonlyMap<number, PlacedFinger>,
+  hand: Hand,
+  range: NoteRange,
+  height: number,
+): Target[] {
+  const keys = layoutKeys(range.low, range.high);
+  const white = keys.find((key) => !key.isBlack)?.width ?? 1;
+  const blackEnd = height * BLACK_KEY_HEIGHT;
+
+  return [...placed].flatMap(([finger, { key: midi }]) => {
+    const key = keys.find((candidate) => candidate.midi === midi);
+
+    if (!key) return [];
+
+    const x = (key.left + key.width / 2) / white;
+
+    return {
+      finger,
+      // the left hand is a right hand in a mirror
+      x: hand === "right" ? x : -x,
+      top: key.isBlack ? blackEnd - 1.5 : blackEnd - 0.2,
+      bottom: key.isBlack ? blackEnd - 0.35 : height - 0.5,
+    };
+  });
+}
 
 export function shapeHand(
   placed: ReadonlyMap<number, PlacedFinger>,
@@ -168,79 +183,34 @@ export function shapeHand(
   range: NoteRange,
   size: { width: number; height: number },
 ): HandShape | undefined {
-  const keys = layoutKeys(range.low, range.high);
-  const unit = (keys.find((key) => !key.isBlack)?.width ?? 0) * size.width;
+  const unit =
+    (layoutKeys(range.low, range.high).find((key) => !key.isBlack)?.width ?? 0) * size.width;
   // the keys of a small keyboard are drawn short and wide, and the fingers have to fit on them
   const long = Math.min(unit, size.height / 4.5);
-  const thick = average([unit, long]);
+  const thick = (unit + long) / 2;
   const side = hand === "right" ? 1 : -1;
-  const blackEnd = size.height * BLACK_KEY_HEIGHT;
+  const height = size.height / long;
+  const targets = targetsOf(placed, hand, range, height);
 
-  const known = [...placed]
-    .flatMap(([number, { key: midi }]) => {
-      const key = keys.find((candidate) => candidate.midi === midi);
+  if (targets.length === 0) return;
 
-      return key ? [{ number, x: (key.left + key.width / 2) * size.width, ...key }] : [];
-    })
-    .toSorted((a, b) => a.number - b.number);
+  const pose = poseHand(targets, height * BLACK_KEY_HEIGHT + 0.4);
+  const toPixels = ({ x, y }: Point): Point => ({ x: x * side * unit, y: y * long });
+  const onHand = (x: number, y: number) => toPixels(pose.place({ x, y }));
 
-  if (known.length === 0) return;
-
-  /** A finger without a key goes between its neighbors, or next to the last one */
-  const xOf = (number: number) => {
-    const before = known.findLast((finger) => finger.number <= number);
-    const after = known.find((finger) => finger.number >= number);
-
-    if (before && after) {
-      const distance = after.number - before.number || 1;
-
-      return mix(before.x, after.x, (number - before.number) / distance);
-    }
-
-    const near = before ?? after;
-
-    return near ? near.x + (number - near.number) * unit * side : 0;
-  };
-
-  const tips = NUMBERS.map((number, index): Point => {
-    const isOnBlack = known.some((finger) => finger.number === number && finger.isBlack);
-    // the thumb is short, so only its nail is on the key
-    const rest =
-      index === 0
-        ? size.height - long * 0.6
-        : Math.min(blackEnd + (REST[index] ?? 0) * long, size.height - long * 0.45);
-
-    return { x: xOf(number), y: isOnBlack ? blackEnd - long * (index === 0 ? 0.35 : 0.5) : rest };
-  });
-
-  const middle = average(tips.map((tip) => tip.x)) + side * unit * 0.4;
-  const knuckleY = Math.min(
-    average(tips.slice(1).map((tip, i) => tip.y + (LENGTHS[i + 1] ?? 0) * long)),
-    // for a thumb on a black key, the whole hand moves in, and the fingers bend more
-    (tips[0]?.y ?? 0) + THUMB_REACH * long,
-  );
-
-  const knuckles = tips.map((tip, index): Point => {
-    if (index === 0) return { x: middle - side * unit * 1.05, y: knuckleY + long * 1.9 };
-
-    const x = middle + side * (index - 2.5) * KNUCKLE_DISTANCE * unit;
-    // the knuckles make an arc, with the little finger the lowest
-    const drop = [0, 0.1, 0, 0.15, 0.5][index] ?? 0;
-
-    return { x: mix(x, tip.x, 0.15), y: knuckleY + drop * long };
-  });
-
-  const bones = tips.map((tip, index) => {
-    const knuckle = knuckles[index] ?? tip;
+  const bones = pose.tips.map((tip, index) => {
+    const base = pose.bases[index] ?? tip;
     const isThumb = index === 0;
-    const bend: Point = isThumb
-      ? { x: mix(knuckle.x, tip.x, 0.8) - side * unit * 0.5, y: mix(knuckle.y, tip.y, 0.5) }
-      : { x: mix(knuckle.x, tip.x, 0.7), y: mix(knuckle.y, tip.y, 0.5) };
+    const x = tip.x - base.x;
+    const y = tip.y - base.y;
+    // the joint of the thumb points away from the hand, and the other fingers bend only a little
+    const out = isThumb ? 0.2 : 0.06 * Math.sign(x);
+    const bend = { x: base.x + x / 2 + y * out, y: base.y + y / 2 - x * out };
 
     return new Bone(
-      knuckle,
-      bend,
-      tip,
+      toPixels(base),
+      toPixels(bend),
+      toPixels(tip),
       (WIDTHS[index] ?? 0) * thick,
       isThumb ? THUMB : FINGER,
       side,
@@ -270,36 +240,35 @@ export function shapeHand(
 
   if (!thumb || !index || !little) return;
 
-  const wristY = knuckleY + long * 4.4;
-  const palmAt = (x: number, y: number): Point => ({
-    x: middle + side * x * unit,
-    y: knuckleY + y * long,
+  const towardWrist = ({ x, y }: Point, amount: number): Point => ({
+    x: x - Math.sin(pose.turn) * side * unit * amount,
+    y: y + Math.cos(pose.turn) * long * amount,
   });
   const webs = others.slice(1).map((bone, i) => {
     const before = others[i] ?? bone;
     const from = before.point(WEB, -0.9);
     const to = bone.point(WEB, 0.9);
-    const deep = { x: (from.x + to.x) / 2, y: Math.max(from.y, to.y) + long * 0.3 };
+    const deep = towardWrist({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, 0.35);
 
     return `L ${at(from)} Q ${at(deep)} ${at(to)}`;
   });
   const outside = little.point(WEB, -0.95);
   const inside = index.point(WEB * 0.5, 0.95);
   const thumbWeb = thumb.point(0.42, -0.95);
-  const deepWeb = {
-    x: mix(thumbWeb.x, inside.x, 0.6),
-    y: Math.max(thumbWeb.y, inside.y) + long * 0.15,
-  };
+  const deepWeb = towardWrist(
+    { x: mix(thumbWeb.x, inside.x, 0.6), y: mix(thumbWeb.y, inside.y, 0.5) },
+    0.3,
+  );
 
   const palm = [
     `M ${at(index.point(WEB, 0.9))}`,
     ...webs,
     `L ${at(outside)}`,
-    `C ${at(little.point(-0.15, -1.15))} ${at(palmAt(2, 2.4))} ${at(palmAt(1.15, 4.2))}`,
-    `L ${at({ x: palmAt(1.1, 0).x, y: wristY + long * 3 })}`,
-    `L ${at({ x: palmAt(-1, 0).x, y: wristY + long * 3 })}`,
-    `L ${at(palmAt(-1.05, 4.2))}`,
-    `Q ${at(palmAt(-1.05, 3.3))} ${at(thumb.point(0.12, 1.35))}`,
+    `C ${at(little.point(-0.15, -1.15))} ${at(onHand(1.25, 2.8))} ${at(onHand(1.15, 4.2))}`,
+    `L ${at(onHand(1.1, 9))}`,
+    `L ${at(onHand(-1, 9))}`,
+    `L ${at(onHand(-1.05, 4.2))}`,
+    `C ${at(onHand(-1.05, 3.3))} ${at(thumb.point(-0.1, 1.45))} ${at(thumb.point(0.2, 1.25))}`,
     `L ${at(thumbWeb)}`,
     `Q ${at(deepWeb)} ${at(inside)}`,
     "Z",
@@ -313,7 +282,7 @@ export function shapeHand(
       .map((bone, i) => {
         const from = bone.point(-0.12);
 
-        return `M ${at(from)} L ${at(palmAt((i - 1.5) * 0.35, 3.6))}`;
+        return `M ${at(from)} L ${at(onHand((i - 1.5) * 0.35, 3.6))}`;
       })
       .join(" "),
   };

@@ -50,7 +50,7 @@ Without a controller, you can click the keys on the screen.
 - `app/utils/synth`: the piano sound, made with Web Audio.
 - `app/utils/theory`: how intervals, chords, and scales are built, and how their notes are written.
 - `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.
-- `app/routes/fundamentals/drill/fingering`: decides which finger plays which key. `hand-shape`, next to it, turns that into a drawing of a hand.
+- `app/routes/fundamentals/drill/fingering`: decides which finger plays which key. `hand-pose`, next to it, finds the position and the turn that reach those keys, and `hand-shape` draws the hand.
 - `app/utils/beat-engine`: compares the pads that you hit with a beat. Like the practice engine, it has no clock and no sound.
 - `app/routes/drums/beat/beats`: the beats, written as text. `challenge`, next to it, makes the random ones.
 - `app/routes/song/time-judge`: compares the keys that you press with a song that does not wait, also across repeats.

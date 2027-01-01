@@ -3,6 +3,8 @@ import { module, test } from "qunit";
 import { DRILLS, type Question, questionsFor } from "#app/routes/fundamentals/drill/drills.ts";
 import { type Exercise, startsOf, toExercise } from "#app/routes/fundamentals/drill/exercise.ts";
 import { fingersFor, type Hand, placeHand } from "#app/routes/fundamentals/drill/fingering.ts";
+import { LARGEST_TURN, poseHand, REACH } from "#app/routes/fundamentals/drill/hand-pose.ts";
+import { targetsOf } from "#app/routes/fundamentals/drill/hand-shape.ts";
 import { bestRoot, nameKeys, SCALES, toneName } from "#utils/theory.ts";
 
 const PIANO = { low: 21, high: 108 };
@@ -308,5 +310,68 @@ module("Unit | nameKeys", function () {
     assert.strictEqual(placed(1), "1:0 2:2! 3:4");
     assert.strictEqual(placed(3), "1:5! 2:7 3:9 4:11 5:12");
     assert.strictEqual(placed(12), "1:0 2:2 3:4!", "on the way down");
+  });
+
+  test("no finger gets longer to reach its key", function (assert) {
+    const HEIGHT = 6.8;
+    const poses = new Map<string, string>();
+
+    for (const drill of DRILLS) {
+      for (const { name } of drill.items) {
+        for (const question of ask(drill.id, name, { hasExtra: true })) {
+          for (const hand of ["left", "right"] as const) {
+            const fingers = fingersFor(question, hand);
+
+            fingers.forEach((_, step) => {
+              const placed = placeHand(question.steps, fingers, step, hand);
+              const lowest = Math.min(...[...placed.values()].map(({ key }) => key));
+              const id = `${hand} ${lowest % 12} ${[...placed]
+                .map(([finger, { key }]) => `${finger}:${key - lowest}`)
+                .toSorted()
+                .join(" ")}`;
+
+              // the same keys an octave higher need the same hand
+              if (poses.has(id)) return;
+
+              const { tips, bases, turn } = poseHand(targetsOf(placed, hand, PIANO, HEIGHT), 4.75);
+              const wrong = [...placed.keys()].flatMap((finger) => {
+                const tip = tips[finger - 1] ?? { x: NaN, y: NaN };
+                const base = bases[finger - 1] ?? tip;
+                const length = Math.hypot(tip.x - base.x, tip.y - base.y);
+                const { shortest = NaN, longest = NaN } = REACH[finger - 1] ?? {};
+
+                return length > shortest - 0.15 && length < longest + 0.15
+                  ? []
+                  : `finger ${finger}: ${length.toFixed(2)} of ${longest.toFixed(2)}`;
+              });
+
+              if (Math.abs(turn) > LARGEST_TURN + 0.05) wrong.push(`turn: ${turn}`);
+              poses.set(id, wrong.join(", "));
+            });
+          }
+        }
+      }
+    }
+
+    assert.true(poses.size > 100, `${poses.size} different hands`);
+    assert.deepEqual(
+      [...poses].filter(([, wrong]) => wrong !== ""),
+      [],
+    );
+  });
+
+  test("the hand turns when its thumb is on a black key and the little finger is not", function (assert) {
+    const turnOf = (keys: [number, number, number], hand: Hand) => {
+      const fingers = hand === "right" ? [1, 3, 5] : [5, 3, 1];
+      const placed = new Map(
+        keys.map((key, index) => [fingers[index] ?? 1, { key, isPlaying: true }]),
+      );
+
+      return poseHand(targetsOf(placed, hand, PIANO, 6.8), 4.75).turn;
+    };
+
+    assert.true(Math.abs(turnOf([60, 64, 67], "right")) < 0.1, "C major");
+    assert.true(turnOf([61, 64, 67], "right") > 0.1, "C♯ diminished");
+    assert.true(turnOf([65, 69, 73], "left") > 0.1, "F augmented, in the mirror");
   });
 });
