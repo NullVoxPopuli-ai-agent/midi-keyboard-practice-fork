@@ -15,7 +15,7 @@ const nameOf = (judgment: Judgment) => JUDGMENTS[judgment];
 
 const isScore = (percent: number | undefined): percent is number => percent !== undefined;
 
-const Percent: TOC<{ Args: { value: number | undefined } }> = <template>
+export const Percent: TOC<{ Args: { value: number | undefined } }> = <template>
   {{#if (isScore @value)}}
     <strong class="percent" data-grade={{gradeOf @value}}>{{@value}}%
       <span class="grade">{{gradeOf @value}}</span></strong>

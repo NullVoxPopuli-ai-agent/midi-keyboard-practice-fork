@@ -14,8 +14,9 @@ export type MidiStatus =
   | "ready";
 
 export interface NoteListener {
-  press: (midi: number, velocity: number) => void;
-  release: (midi: number) => void;
+  /** `time` is in milliseconds, on the clock of `performance.now()` */
+  press: (midi: number, velocity: number, time: number) => void;
+  release: (midi: number, time: number) => void;
 }
 
 const NOTE_OFF = 0x80;
@@ -91,14 +92,14 @@ export default class MidiService extends Service {
     };
   }
 
-  press = (midi: number, velocity = 0.7) => {
+  press = (midi: number, velocity = 0.7, time = performance.now()) => {
     this.screen.keepOn();
 
-    for (const listener of this.#listeners) listener.press(midi, velocity);
+    for (const listener of this.#listeners) listener.press(midi, velocity, time);
   };
 
-  release = (midi: number) => {
-    for (const listener of this.#listeners) listener.release(midi);
+  release = (midi: number, time = performance.now()) => {
+    for (const listener of this.#listeners) listener.release(midi, time);
   };
 
   #updateInputs = () => {
@@ -111,7 +112,7 @@ export default class MidiService extends Service {
     this.deviceNames = inputs.map((input) => input.name ?? "Unnamed controller");
   };
 
-  #receive = ({ data }: MIDIMessageEvent) => {
+  #receive = ({ data, timeStamp }: MIDIMessageEvent) => {
     const [status, midi, velocity] = data ?? [];
 
     if (status === undefined || midi === undefined || velocity === undefined) return;
@@ -120,9 +121,10 @@ export default class MidiService extends Service {
     const type = status & 0xf0;
 
     if (type === NOTE_ON && velocity > 0) {
-      this.press(midi, velocity / 127);
+      // the key went down before this code runs, and the delay is not always the same
+      this.press(midi, velocity / 127, timeStamp);
     } else if (type === NOTE_ON || type === NOTE_OFF) {
-      this.release(midi);
+      this.release(midi, timeStamp);
     }
   };
 }

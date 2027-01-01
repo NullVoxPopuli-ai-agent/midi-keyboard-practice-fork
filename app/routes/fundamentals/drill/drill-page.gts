@@ -15,6 +15,7 @@ import { rootNames } from "#utils/theory.ts";
 
 import { CircleOfFifths, isOrderId, ORDERS } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, type Step } from "./drills.ts";
+import { EvenTiming } from "./even-timing.gts";
 import { ExerciseSheet } from "./exercise-sheet.gts";
 import { DrillSession } from "./session.ts";
 
@@ -67,6 +68,10 @@ export class DrillPage extends Component<Signature> {
     return this.session.isRandom || this.args.drill.hasKeySignature;
   }
 
+  get hasEvenTiming() {
+    return this.session.isRandom || this.args.drill.hasEvenTiming;
+  }
+
   get hasRoot() {
     return this.session.root !== undefined;
   }
@@ -94,6 +99,9 @@ export class DrillPage extends Component<Signature> {
   };
 
   isPast = (index: number) => index < (this.session.progress?.step ?? 0);
+
+  isOverlap = (index: number) =>
+    Boolean(this.session.drill.hasEvenTiming && this.session.progress?.overlaps.has(index));
 
   isCurrent = (index: number) => index === this.session.progress?.step;
 
@@ -270,6 +278,7 @@ export class DrillPage extends Component<Signature> {
                   class="step"
                   data-past={{this.isPast index}}
                   data-current={{this.isCurrent index}}
+                  data-overlap={{this.isOverlap index}}
                 >
                   {{#if step.label}}<span>{{step.label}}:</span>{{/if}}
                   {{#each (this.notesOf step index) as |note|}}
@@ -306,6 +315,10 @@ export class DrillPage extends Component<Signature> {
             </StatusBar>
           {{/if}}
         </main>
+
+        {{#if this.hasEvenTiming}}
+          <EvenTiming @timing={{this.session.timing}} />
+        {{/if}}
       </div>
 
       {{#if this.session.question}}
@@ -468,6 +481,11 @@ export class DrillPage extends Component<Signature> {
       .step[data-past] {
         border-color: #3dffa0;
         color: #3dffa0;
+      }
+
+      .step[data-overlap] {
+        border: 1px dashed #ffc24d;
+        color: #ffc24d;
       }
 
       .keys {
