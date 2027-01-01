@@ -18,6 +18,7 @@ import { type Drill, DRILLS, type Step } from "./drills.ts";
 import { EvenTiming } from "./even-timing.gts";
 import { ExerciseSheet } from "./exercise-sheet.gts";
 import { HandOverlay } from "./hand-overlay.gts";
+import { NoteStats } from "./note-stats.gts";
 import { DrillSession } from "./session.ts";
 
 import type Owner from "@ember/owner";
@@ -80,6 +81,10 @@ export class DrillPage extends Component<Signature> {
 
   get hasEvenTiming() {
     return this.session.isRandom || this.args.drill.hasEvenTiming;
+  }
+
+  get hasNoteStats() {
+    return !this.session.isRandom && this.args.drill.id === "notes";
   }
 
   get canSpanKeyboard() {
@@ -360,6 +365,7 @@ export class DrillPage extends Component<Signature> {
 
             {{! Always there, so that screen readers read it and the page does not move }}
             <p class="feedback" role="status" data-test-feedback>{{this.session.feedback}}</p>
+            <p class="help" role="status" data-test-help>{{this.session.help}}</p>
 
             <div class="actions">
               <Button @onClick={{this.session.hear}}>Hear it</Button>
@@ -386,9 +392,13 @@ export class DrillPage extends Component<Signature> {
         {{#if this.hasEvenTiming}}
           <EvenTiming @timing={{this.session.timing}} />
         {{/if}}
+
+        {{#if this.hasNoteStats}}
+          <NoteStats @days={{this.session.noteDays}} @isByEar={{this.session.isByEar}} />
+        {{/if}}
       </div>
 
-      {{#if this.session.question}}
+      {{#if (and this.session.question (not this.session.isNoteByEar))}}
         <ExerciseSheet @session={{this.session}} />
       {{/if}}
 
@@ -508,6 +518,12 @@ export class DrillPage extends Component<Signature> {
         font-size: 1.35rem;
         font-weight: 600;
         color: var(--color-danger);
+      }
+
+      .help {
+        min-height: 1.5rem;
+        margin: 0;
+        line-height: 1.5rem;
       }
 
       .steps {

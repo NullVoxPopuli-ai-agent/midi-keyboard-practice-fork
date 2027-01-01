@@ -1,7 +1,9 @@
 import Component from "@glimmer/component";
 
 import { Percent } from "#components/score-board.gts";
+import { shortDate } from "#utils/time.ts";
 
+import { DayChart, lowestPercent } from "./day-chart.gts";
 import { averageOf, type Day } from "./evenness.ts";
 import { type Gap, GapChart } from "./gap-chart.gts";
 
@@ -19,127 +21,6 @@ export interface Timing {
 
 const MOST_NAMES = 2;
 
-const WIDTH = 320;
-const HEIGHT = 60;
-const LEFT = 36;
-const RIGHT = 8;
-const TOP = 10;
-const BOTTOM = 10;
-
-const MOST_DAYS = 30;
-
-const nameOf = ({ date }: Day) =>
-  // without a time, the date is in UTC, and that can be another day
-  new Date(`${date}T00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
-interface ChartSignature {
-  Args: { days: readonly Day[] };
-}
-
-/** The average of each day */
-class Chart extends Component<ChartSignature> {
-  get days() {
-    return this.args.days.slice(-MOST_DAYS);
-  }
-
-  /** Small steps do not show when the axis starts at 0 */
-  get lowest() {
-    return Math.min(90, Math.floor(Math.min(...this.days.map(averageOf)) / 10) * 10);
-  }
-
-  y(percent: number) {
-    return TOP + ((100 - percent) / (100 - this.lowest)) * (HEIGHT - TOP - BOTTOM);
-  }
-
-  get marks() {
-    return [100, this.lowest].map((percent) => ({ percent, y: this.y(percent) }));
-  }
-
-  get points() {
-    const { days } = this;
-    const width = (WIDTH - LEFT - RIGHT) / days.length;
-
-    return days.map((day, index) => ({
-      x: LEFT + (index + 0.5) * width,
-      y: this.y(averageOf(day)),
-      left: LEFT + index * width,
-      width,
-      text: `${nameOf(day)}: ${averageOf(day)}%`,
-    }));
-  }
-
-  get path() {
-    return this.points.map(({ x, y }) => `${x},${y}`).join(" ");
-  }
-
-  get label() {
-    return `Average of each day. ${this.points.map((point) => point.text).join(", ")}`;
-  }
-
-  <template>
-    <svg
-      class="chart"
-      viewBox="0 0 {{WIDTH}} {{HEIGHT}}"
-      role="img"
-      aria-label={{this.label}}
-      data-test-timing-chart
-    >
-      {{#each this.marks key="percent" as |mark|}}
-        <line class="grid" x1={{LEFT}} x2={{WIDTH}} y1={{mark.y}} y2={{mark.y}} />
-        <text x={{LEFT}} y={{mark.y}} dx="-4" dy="4" text-anchor="end">{{mark.percent}}%</text>
-      {{/each}}
-
-      <polyline class="line" points={{this.path}} />
-
-      {{#each this.points as |point|}}
-        <g class="day">
-          <title>{{point.text}}</title>
-          <rect x={{point.left}} y="0" width={{point.width}} height={{HEIGHT}} />
-          <circle cx={{point.x}} cy={{point.y}} r="4" />
-        </g>
-      {{/each}}
-    </svg>
-
-    <style scoped>
-      .chart {
-        display: block;
-        width: 100%;
-      }
-
-      .grid {
-        stroke: var(--app-line);
-      }
-
-      .chart text {
-        fill: currentColor;
-        font-size: 11px;
-        opacity: 0.75;
-      }
-
-      .line {
-        fill: none;
-        stroke: var(--app-accent);
-        stroke-width: 2;
-        stroke-linejoin: round;
-      }
-
-      .day rect {
-        fill: transparent;
-      }
-
-      .day circle {
-        fill: var(--app-accent);
-        stroke: var(--app-background);
-        stroke-width: 2;
-      }
-
-      .day:hover circle {
-        fill: var(--color-text);
-      }
-    </style>
-  </template>
-}
-
 export interface Signature {
   Args: { timing: Timing | undefined };
 }
@@ -148,6 +29,10 @@ export interface Signature {
 export class EvenTiming extends Component<Signature> {
   get days() {
     return this.args.timing?.days ?? [];
+  }
+
+  get averages() {
+    return this.days.map((day) => ({ date: day.date, value: averageOf(day) }));
   }
 
   get today() {
@@ -204,7 +89,7 @@ export class EvenTiming extends Component<Signature> {
           <dd><Percent @value={{if this.today (averageOf this.today)}} /></dd>
         </div>
         <div data-test-timing-before>
-          <dt>{{if this.dayBefore (nameOf this.dayBefore) "Day before"}}</dt>
+          <dt>{{if this.dayBefore (shortDate this.dayBefore.date) "Day before"}}</dt>
           <dd><Percent @value={{if this.dayBefore (averageOf this.dayBefore)}} /></dd>
         </div>
       </dl>
@@ -228,7 +113,14 @@ export class EvenTiming extends Component<Signature> {
 
       <div class="trend">
         {{#if this.dayBefore}}
-          <Chart @days={{this.days}} />
+          <DayChart
+            @label="Average of each day"
+            @days={{this.averages}}
+            @low={{lowestPercent this.averages}}
+            @high={{100}}
+            @unit="%"
+            data-test-timing-chart
+          />
         {{else if @timing}}
           <p>Play this scale on another day to see if you improve.</p>
         {{else}}

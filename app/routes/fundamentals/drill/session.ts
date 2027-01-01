@@ -10,6 +10,7 @@ import { isOrderId, nextRoot, type OrderId } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, isPlayable, type Question, questionsFor } from "./drills.ts";
 import { addScore, changesOf, evennessOf, LONGEST_OVERLAP_MS, timingScoreOf } from "./evenness.ts";
 import { fingersFor, type Hand, placeHand } from "./fingering.ts";
+import { addGuess, type Mode, readHistory } from "./guesses.ts";
 
 import type { Timing } from "./even-timing.gts";
 import type AudioService from "#services/audio.ts";
@@ -72,6 +73,8 @@ class Progress {
   @tracked wrongChord: WrongChord | undefined;
   /** The keys of the current step that were already pressed */
   pressed = trackedSet<number>();
+  /** The first key that the user pressed, unless the answer was on the screen */
+  guess: number | undefined;
 
   /** When the right key of each step went down */
   #times: number[] = [];
@@ -297,6 +300,8 @@ export class DrillSession {
   /** Of the last exercise that needs even timing. It stays when the next one is asked. */
   @tracked timing: Timing | undefined;
 
+  @tracked private guesses = readHistory();
+
   /** A new value asks a new question */
   @tracked private turn = 0;
 
@@ -513,8 +518,32 @@ export class DrillSession {
     return this.isTitleHidden ? `No, that's ${played}` : `No, that's ${played}, not ${wanted}`;
   }
 
+  get #mistakesLeft() {
+    return Math.max(0, MISTAKES_BEFORE_HELP - (this.progress?.mistakesInStep ?? 0));
+  }
+
   get isHelping() {
-    return this.showsKeys || (this.progress?.mistakesInStep ?? 0) >= MISTAKES_BEFORE_HELP;
+    return this.showsKeys || this.#mistakesLeft === 0;
+  }
+
+  /** When the right keys light up */
+  get help() {
+    const left = this.#mistakesLeft;
+
+    if (this.showsKeys) return;
+    if (left === 0) return "The answer is lit on the piano. Play it to go on.";
+    if (left === MISTAKES_BEFORE_HELP) return `The answer lights up after ${left} mistakes.`;
+
+    return `The answer lights up after ${left} more ${left === 1 ? "mistake" : "mistakes"}.`;
+  }
+
+  get #mode(): Mode {
+    return this.isByEar ? "ear" : "name";
+  }
+
+  /** The days that the user practiced notes, by ear or by name */
+  get noteDays() {
+    return this.guesses[this.#mode] ?? [];
   }
 
   /** For each step, in the order of its keys */
@@ -636,9 +665,21 @@ export class DrillSession {
 
   /** Goes on, after an answer or without one */
   advance = () => {
+    const { progress } = this;
+
+    // a wrong guess counts too when the user gives up
+    if (progress && !progress.isDone) this.#saveGuess(progress);
     if (this.isCircle) this.#moveOnCircle();
     this.next();
   };
+
+  #saveGuess({ drill, question, guess }: Progress) {
+    const note = question.steps[0]?.keys[0];
+
+    if (drill.id !== "notes" || note === undefined || guess === undefined) return;
+
+    this.guesses = addGuess(this.#mode, note, guess);
+  }
 
   #moveOnCircle() {
     if (this.kind + 1 < this.#kindsFor(this.rootPitch).length) {
@@ -709,12 +750,16 @@ export class DrillSession {
 
     if (this.isPaused || !progress || progress.isDone) return;
 
+    // in a repeat, the user already knows the key
+    if (progress.mistakes === 0 && !progress.isRepeat && !this.showsKeys) progress.guess ??= midi;
+
     this.#held.set(midi, progress.press(midi, time));
 
     if (!progress.isDone) return;
 
     this.answered++;
     if (progress.mistakes === 0) this.answeredWithoutMistake++;
+    this.#saveGuess(progress);
     this.#unscored = progress;
     this.#scoreTiming();
 
