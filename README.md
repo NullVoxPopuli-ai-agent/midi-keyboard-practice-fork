@@ -18,6 +18,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   Its sharps and flats are on the notes. For scales and progressions, "Key signature" puts them at the start of the staff instead.
   "Show the keys" lights up the keys.
   An exercise repeats until you skip it. "Random from this drill" and "Random from all drills" go on to a random one instead.
+  "Circle of fifths" goes on to the same exercise with one more sharp or flat: C, G, F, D, B♭, and so on. "Order" can also go around in fifths or in fourths. Pick a root on the circle to start there.
 - **Drums**: beats for the 8 pads of your controller. Each pad has a lane, and its notes scroll up to a target, like in DDR. The scroll speed can be changed without the tempo. The Grid view shows the whole beat at once.
   Hit the pads of notes in the same row together.
   The beat waits for you, keeps time and tells you if you are early or late, or plays for you to listen.
