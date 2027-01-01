@@ -17,6 +17,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   The exercise shows as sheet music above the piano. By ear, it shows after the answer.
   Its sharps and flats are on the notes. For scales and progressions, "Key signature" puts them at the start of the staff instead.
   "Show the keys" lights up the keys.
+  For scales, "Whole keyboard" goes from the lowest to the highest root on your controller and back, instead of one octave. The notes show two octaves at a time.
   Each scale that you finish gets a score for even timing. 100% is the same time between all keys, at any tempo. 90% means that the gaps are on average 10% longer or shorter than the average gap.
   A key that is still down more than 50 ms after the next one is an overlap. Its name shows at once, and it takes away the score of that gap: one overlap in a scale of 15 notes costs about 7%.
   After the scale, a chart shows which gaps were too long or too short, and how much of the score they cost. It stays until you finish the next scale.

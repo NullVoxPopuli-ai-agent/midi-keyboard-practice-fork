@@ -104,6 +104,51 @@ module("Unit | fundamentals", function () {
     }
   });
 
+  test("a scale can go over the whole keyboard", function (assert) {
+    const [drill] = DRILLS.filter((candidate) => candidate.id === "scales");
+
+    if (!drill) throw new Error("No scales");
+
+    const askAll = (item: string, keyboard: { low: number; high: number }, rootPitch?: number) =>
+      questionsFor({
+        drill,
+        items: new Set([item]),
+        hasExtra: false,
+        rootPitch,
+        keyboard,
+        isWholeKeyboard: true,
+      }).flat();
+    const keysOf = (question: Question | undefined) =>
+      question?.steps.flatMap((step) => step.keys) ?? [];
+
+    const [cMajor, ...others] = askAll("Major", PIANO, 0);
+
+    assert.deepEqual(others, [], "there is only one place for each root");
+    assert.strictEqual(cMajor?.title, "C major, 7 octaves");
+    assert.strictEqual(keysOf(cMajor).length, 99);
+    assert.strictEqual(Math.min(...keysOf(cMajor)), 24);
+    assert.strictEqual(Math.max(...keysOf(cMajor)), 108);
+
+    const [melodic] = askAll("Melodic minor", { low: 45, high: 69 }, 9);
+
+    assert.deepEqual(
+      melodic?.steps.flatMap((step) => step.names),
+      [
+        ...["A2", "B2", "C3", "D3", "E3", "F♯3", "G♯3"],
+        ...["A3", "B3", "C4", "D4", "E4", "F♯4", "G♯4", "A4"],
+        ...["G4", "F4", "E4", "D4", "C4", "B3", "A3"],
+        ...["G3", "F3", "E3", "D3", "C3", "B2", "A2"],
+      ],
+    );
+
+    assert.deepEqual(
+      askAll("Major", TWO_OCTAVES).map(({ title }) => title.includes("2 octaves")),
+      [true, ...Array.from({ length: 11 }, () => false)],
+      "only C has room for two octaves",
+    );
+    assert.deepEqual(askAll("Major", { low: 48, high: 60 }, 2), [], "D does not fit");
+  });
+
   test("nothing to ask when nothing fits", function (assert) {
     const [drill] = DRILLS.filter((candidate) => candidate.id === "scales");
 

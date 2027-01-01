@@ -5,6 +5,7 @@ import {
   find,
   findAll,
   focus,
+  settled,
   visit,
   waitFor,
   waitUntil,
@@ -260,6 +261,75 @@ module("Application | fundamentals", function (hooks) {
 
     assert.dom(score).includesText("100%");
     assert.dom(`${GAPS} [data-uneven]`).doesNotExist("the next result replaces it");
+  });
+
+  test("a scale can go over the whole keyboard, and shows in parts", async function (assert) {
+    const WHOLE = "Whole keyboard";
+    const SHEET = "[data-test-sheet]";
+    const C_MAJOR = [0, 2, 4, 5, 7, 9, 11];
+    const up = Array.from({ length: 4 }, (_, octave) =>
+      C_MAJOR.map((keys) => 36 + octave * 12 + keys),
+    ).flat();
+    const scale = [...up, 84, ...up.toReversed()];
+    const notes = () => findAll("main li").map((note) => note.textContent.trim().replace(/R$/, ""));
+    const keyboard = this.owner.lookup("service:keyboard");
+
+    keyboard.setRange(36, 84);
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    await click(checkbox("Show the keys"));
+    await click(checkbox(WHOLE));
+    await waitFor(`${SHEET} svg`);
+    assert.dom(TITLE).hasText("C major, 4 octaves");
+    assert.dom("[data-test-task]").includesText("highest root on your keyboard");
+
+    const all = [...scale];
+    const lit: number[] = [];
+    let time = 1000;
+
+    const playNext = async (count: number) => {
+      for (const key of scale.splice(0, count)) {
+        lit.push(...litKeys());
+        await controller.press(key, time);
+        await controller.release(key, time + 50);
+        time += 200;
+      }
+    };
+    const partsOf = () => [notes().at(0), notes().at(-1), notes().length];
+
+    await playNext(13);
+    assert.deepEqual(partsOf(), ["C2", "C4", 15], "the first part");
+    await playNext(1);
+    assert.deepEqual(
+      partsOf(),
+      ["C4", "C6", 15],
+      "the last note is the first one of the next part",
+    );
+    assert.dom("main li:first-child").hasAttribute("data-current");
+    assert.dom(`${SHEET} .vf-stavenote`).exists({ count: 15 });
+    await playNext(14);
+    assert.deepEqual(partsOf(), ["C6", "C4", 15], "the way down");
+    assert.dom(`${SHEET} .vf-stavenote`).exists({ count: 15 });
+    await playNext(29);
+    assert.deepEqual(lit, all);
+
+    assert.dom("main").includesText("1 of 1 without a mistake");
+    assert.dom("[data-test-timing-title]").hasText("Even timing: C major, 4 octaves");
+    assert.dom("[data-test-timing-score]").includesText("100%");
+    assert.dom("[data-test-timing-gaps] g").exists({ count: 56 });
+    assert.dom(TITLE).hasText("C major, 4 octaves", "it repeats");
+
+    keyboard.setRange(36, 96);
+    await settled();
+    assert.dom(TITLE).hasText("C major, 5 octaves", "it follows the keyboard");
+
+    await visit("/fundamentals/arpeggios");
+    assert.false(findAll("label").some((label) => label.textContent.trim() === WHOLE));
+
+    await visit("/fundamentals/scales");
+    assert.dom(checkbox(WHOLE)).isChecked("it is remembered");
+    await click(checkbox(WHOLE));
+    assert.dom(TITLE).doesNotIncludeText("octaves");
   });
 
   test("a scale that was paused has no score for even timing", async function (assert) {
