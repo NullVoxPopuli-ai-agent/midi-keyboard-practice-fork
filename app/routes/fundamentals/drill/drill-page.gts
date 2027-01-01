@@ -98,7 +98,7 @@ export class DrillPage extends Component<Signature> {
   };
 
   <template>
-    <div class="page" data-has-sheet={{this.session.showsKeys}}>
+    <div class="page">
       <PageHeader @onKeyboardOpen={{this.session.pause}} @onKeyboardClose={{this.session.resume}} />
 
       <nav class="drills" aria-label="Drills">
@@ -251,7 +251,7 @@ export class DrillPage extends Component<Signature> {
         {{/if}}
       </main>
 
-      {{#if (and this.session.showsKeys this.session.question)}}
+      {{#if this.session.question}}
         <ExerciseSheet @session={{this.session}} />
       {{/if}}
 
@@ -271,21 +271,8 @@ export class DrillPage extends Component<Signature> {
       .page {
         display: flex;
         flex-direction: column;
-        gap: 1.25rem;
-        min-height: 100dvh;
-      }
-
-      /* so that the sheet fits on a laptop too */
-      .page[data-has-sheet] {
         gap: 0.6rem;
-      }
-
-      .page[data-has-sheet] .question {
-        gap: 0.5rem;
-      }
-
-      .page[data-has-sheet] .keys {
-        height: clamp(8rem, calc(60vh - 22rem), 16rem);
+        min-height: 100dvh;
       }
 
       .drills,
@@ -336,7 +323,7 @@ export class DrillPage extends Component<Signature> {
         display: grid;
         align-content: center;
         justify-items: center;
-        gap: 1rem;
+        gap: 0.5rem;
       }
 
       .hint {
@@ -419,7 +406,8 @@ export class DrillPage extends Component<Signature> {
       }
 
       .keys {
-        height: clamp(8rem, 24vh, 16rem);
+        /* so that the sheet fits on a laptop too */
+        height: clamp(8rem, calc(60vh - 22rem), 16rem);
         border-top: 3px solid var(--app-accent-2);
       }
     </style>
