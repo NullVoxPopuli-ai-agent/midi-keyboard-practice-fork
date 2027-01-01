@@ -100,7 +100,7 @@ export class ExerciseSheet extends Component<Signature> {
     <section class="sheet" aria-label="Sheet music" {{this.measure}}>
       {{#if this.loader.hasFailed}}
         <p role="status">The sheet music could not load. Reload the page to try again.</p>
-      {{else}}
+      {{else if @session.isSheetShown}}
         <div class="line">
           <div class="band" hidden></div>
           <div class="page" data-test-sheet {{this.draw}}></div>

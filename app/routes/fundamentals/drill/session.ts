@@ -315,6 +315,11 @@ export class DrillSession {
     return this.isByEar && this.drill.isByEar && !progress?.isDone && !progress?.isRepeat;
   }
 
+  /** By ear, the sheet is the answer too, unless the user asked to see the keys */
+  get isSheetShown() {
+    return this.showsKeys || !this.isTitleHidden;
+  }
+
   /** False when the user has to find the root by ear */
   get isRootShown() {
     return !(this.isTitleHidden && this.hasExtra && this.drill.hidesRoot);

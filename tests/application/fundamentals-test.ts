@@ -171,19 +171,19 @@ module("Application | fundamentals", function (hooks) {
     assert.dom("[data-midi][data-root]").doesNotExist();
   });
 
-  test("the exercise shows as sheet music with the keys", async function (assert) {
+  test("the exercise shows as sheet music, with or without the keys", async function (assert) {
     const SHEET = "[data-test-sheet]";
     const band = () => document.querySelector(SHEET)?.previousElementSibling?.getAttribute("style");
     const rootMarks = () => findAll(`${SHEET} .vf-root`).length;
 
     await visit("/fundamentals/scales");
     await fillIn("select", "2");
-    assert.dom(SHEET).doesNotExist();
-
-    await click(checkbox("Show the keys"));
     await waitFor(`${SHEET} svg`);
     assert.dom(`${SHEET} .vf-stavenote`).exists({ count: 15 });
     assert.strictEqual(rootMarks(), 3);
+    assert.deepEqual(litKeys(), [], "the keys stay hidden");
+
+    await click(checkbox("Show the keys"));
 
     const start = band();
 
@@ -191,13 +191,28 @@ module("Application | fundamentals", function (hooks) {
     assert.notStrictEqual(band(), start, "the band moves to the next note");
 
     await visit("/fundamentals/progressions");
-    await click(checkbox("Show the keys"));
     await waitFor(`${SHEET} svg`);
     assert.dom(`${SHEET} .vf-stavenote`).exists({ count: 4 });
     assert.strictEqual(rootMarks(), 4, "one in each chord");
+  });
+
+  test("by ear, the sheet music shows only with the keys, or after the answer", async function (assert) {
+    const SHEET = "[data-test-sheet]";
+
+    await visit("/fundamentals/chords");
+    await click(checkbox("By ear"));
+    assert.dom(SHEET).doesNotExist();
+
+    await click(checkbox("Show the keys"));
+    assert.dom(SHEET).exists();
+
+    const keys = litKeys();
 
     await click(checkbox("Show the keys"));
     assert.dom(SHEET).doesNotExist();
+
+    for (const key of keys) await controller.press(key);
+    assert.dom(SHEET).exists();
   });
 
   test("the keys light up after three mistakes", async function (assert) {
