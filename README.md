@@ -17,6 +17,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   The exercise shows as sheet music above the piano. By ear, it shows after the answer.
   Its sharps and flats are on the notes. For scales and progressions, "Key signature" puts them at the start of the staff instead.
   "Show the keys" lights up the keys.
+  "Fingers" draws your left or right hand on the piano, and puts a finger number next to each note. 1 is the thumb. Scales and arpeggios have the usual fingers from scale books.
   An exercise repeats until you skip it. "Random from this drill" and "Random from all drills" go on to a random one instead.
   "Circle of fifths" goes on to the same exercise with one more sharp or flat: C, G, F, D, B♭, and so on. "Order" can also go around in fifths or in fourths. Pick a root on the circle to start there.
 - **Drums**: beats for the 8 pads of your controller. Each pad has a lane, and its notes scroll up to a target, like in DDR. The scroll speed can be changed without the tempo. The Grid view shows the whole beat at once.
@@ -49,6 +50,7 @@ Without a controller, you can click the keys on the screen.
 - `app/utils/synth`: the piano sound, made with Web Audio.
 - `app/utils/theory`: how intervals, chords, and scales are built, and how their notes are written.
 - `app/routes/fundamentals/drill/drills`: the drills, and the questions they ask.
+- `app/routes/fundamentals/drill/fingering`: decides which finger plays which key. `hand-shape`, next to it, turns that into a drawing of a hand.
 - `app/utils/beat-engine`: compares the pads that you hit with a beat. Like the practice engine, it has no clock and no sound.
 - `app/routes/drums/beat/beats`: the beats, written as text. `challenge`, next to it, makes the random ones.
 - `app/routes/song/time-judge`: compares the keys that you press with a song that does not wait, also across repeats.

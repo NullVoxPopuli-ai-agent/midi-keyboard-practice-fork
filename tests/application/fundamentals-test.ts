@@ -444,7 +444,7 @@ module("Application | fundamentals", function (hooks) {
     assert.strictEqual(current(), "Scales");
 
     await click(checkbox(RANDOM));
-    assert.dom("select").doesNotExist("the root is random too");
+    assert.dom("select:not([data-test-hand-choice])").doesNotExist("the root is random too");
 
     const seen = new Set<string | undefined>();
 
@@ -576,5 +576,62 @@ module("Application | fundamentals", function (hooks) {
 
     assert.dom("main").includesText("2 of 2 without a mistake");
     assert.dom(checkbox("Show the keys")).isChecked();
+  });
+
+  test("a hand shows which finger plays each key", async function (assert) {
+    const HAND = "[data-test-hand]";
+    const CHOICE = "[data-test-hand-choice]";
+    const playing = () =>
+      findAll(`${HAND} [data-playing]`).map((finger) => Number(finger.getAttribute("data-finger")));
+    /** How far the finger is from the middle of the key */
+    const offset = (finger: number, midi: number) => {
+      const tip = find(`${HAND} [data-finger='${finger}'] rect`)?.getBoundingClientRect();
+      const key = find(`[data-midi='${midi}']`)?.getBoundingClientRect();
+
+      if (!tip || !key) return NaN;
+
+      return Math.abs(tip.left + tip.width / 2 - key.left - key.width / 2);
+    };
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    assert.dom(HAND).doesNotExist();
+
+    await fillIn(CHOICE, "right");
+    assert.dom(checkbox("Show the keys")).isChecked("the hand needs the keys");
+    await waitFor(`${HAND} [data-playing]`);
+
+    const [root = 0] = litKeys();
+
+    assert.deepEqual(playing(), [1]);
+    assert.true(offset(1, root) < 1, "the thumb is on the root");
+    assert.true(offset(3, root + 4) < 1, "the third finger waits on its key");
+    assert.dom(HAND).hasAria("label", /^Right hand: finger 1 on C\d$/);
+    assert.dom("main li [aria-label='finger 3']").exists();
+
+    for (const keys of [0, 2, 4]) {
+      await controller.press(root + keys);
+      await controller.release(root + keys);
+    }
+
+    assert.deepEqual(playing(), [1], "the thumb went under");
+    assert.true(offset(1, root + 5) < 1);
+
+    await fillIn(CHOICE, "left");
+    assert.dom(HAND).hasAria("label", /^Left hand: finger 2 on F\d$/);
+
+    await click(checkbox("Show the keys"));
+    assert.dom(HAND).doesNotExist("the fingers give away the keys");
+
+    await visit("/fundamentals/chords");
+    assert.dom(CHOICE).hasValue("left", "it is remembered");
+    await click(checkbox("Show the keys"));
+    await waitFor(`${HAND} [data-playing]`);
+    assert.deepEqual(playing(), [1, 3, 5]);
+
+    await visit("/fundamentals/notes");
+    await click(checkbox("Show the keys"));
+    assert.dom(CHOICE).doesNotExist();
+    assert.dom(HAND).doesNotExist();
   });
 });

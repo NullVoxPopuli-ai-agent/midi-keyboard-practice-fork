@@ -16,6 +16,7 @@ import { rootNames } from "#utils/theory.ts";
 import { CircleOfFifths, isOrderId, ORDERS } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, type Step } from "./drills.ts";
 import { ExerciseSheet } from "./exercise-sheet.gts";
+import { HandOverlay } from "./hand-overlay.gts";
 import { DrillSession } from "./session.ts";
 
 import type Owner from "@ember/owner";
@@ -67,6 +68,15 @@ export class DrillPage extends Component<Signature> {
     return this.session.isRandom || this.args.drill.hasKeySignature;
   }
 
+  /** One note alone has no finger that is better than the others */
+  get canHaveFingers() {
+    return this.session.isRandom || this.args.drill.id !== "notes";
+  }
+
+  get hasHand() {
+    return this.canHaveFingers && this.session.hand !== undefined;
+  }
+
   get hasRoot() {
     return this.session.root !== undefined;
   }
@@ -93,6 +103,16 @@ export class DrillPage extends Component<Signature> {
     if (isOrderId(value)) this.session.setCircleOrder(value);
   };
 
+  isChosenHand = (hand: string) => this.session.hand === hand;
+
+  chooseHand = (event: Event) => {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+
+    const { value } = event.target;
+
+    this.session.setHand(value === "left" || value === "right" ? value : undefined);
+  };
+
   isPast = (index: number) => index < (this.session.progress?.step ?? 0);
 
   isCurrent = (index: number) => index === this.session.progress?.step;
@@ -102,10 +122,20 @@ export class DrillPage extends Component<Signature> {
     const isShown = this.isPast(index) || (this.session.isHelping && !this.session.isTitleHidden);
     const isRoot = (key: number) => pitchClass(key) === step.root;
 
-    if (isShown) return step.names.map((name, i) => ({ name, isRoot: isRoot(step.keys[i] ?? -1) }));
+    if (isShown) {
+      const fingers = this.session.fingers[index];
+
+      return step.names.map((name, i) => ({
+        name,
+        isRoot: isRoot(step.keys[i] ?? -1),
+        finger: fingers?.[i],
+      }));
+    }
 
     // in a scale, the place of the root is no secret, but in a chord it is a part of the answer
-    return [{ name: HIDDEN, isRoot: step.keys.length === 1 && step.keys.some(isRoot) }];
+    return [
+      { name: HIDDEN, isRoot: step.keys.length === 1 && step.keys.some(isRoot), finger: undefined },
+    ];
   };
 
   <template>
@@ -216,6 +246,17 @@ export class DrillPage extends Component<Signature> {
             Show the keys
           </label>
 
+          {{#if this.canHaveFingers}}
+            <label>
+              Fingers
+              <select data-test-hand-choice {{on "change" this.chooseHand}}>
+                <option value="">Off</option>
+                <option value="left" selected={{this.isChosenHand "left"}}>Left hand</option>
+                <option value="right" selected={{this.isChosenHand "right"}}>Right hand</option>
+              </select>
+            </label>
+          {{/if}}
+
           {{#if this.canHaveKeySignature}}
             <label>
               <input
@@ -276,6 +317,11 @@ export class DrillPage extends Component<Signature> {
                     <span class="note" data-root={{note.isRoot}}>
                       {{~note.name~}}
                       {{~#if note.isRoot}}<RootMark />{{/if~}}
+                      {{~#if note.finger}}
+                        <span class="finger" role="img" aria-label="finger {{note.finger}}">
+                          {{~note.finger~}}
+                        </span>
+                      {{/if~}}
                     </span>
                   {{/each}}
                 </li>
@@ -312,7 +358,7 @@ export class DrillPage extends Component<Signature> {
         <ExerciseSheet @session={{this.session}} />
       {{/if}}
 
-      <div class="keys">
+      <div class="keys {{if this.hasHand 'has-hand'}}">
         <Piano
           @keys={{this.keyboard.range}}
           @reach={{this.keyboard.range}}
@@ -321,6 +367,13 @@ export class DrillPage extends Component<Signature> {
           @onPress={{this.midi.press}}
           @onRelease={{this.midi.release}}
         />
+        {{#if this.session.placedHand}}
+          <HandOverlay
+            @hand={{this.session.placedHand.hand}}
+            @placed={{this.session.placedHand.placed}}
+            @keys={{this.keyboard.range}}
+          />
+        {{/if}}
       </div>
     </div>
 
@@ -425,7 +478,7 @@ export class DrillPage extends Component<Signature> {
 
       .steps {
         justify-content: center;
-        max-width: 60rem;
+        max-width: 75rem;
         padding: 0;
         list-style: none;
       }
@@ -452,6 +505,14 @@ export class DrillPage extends Component<Signature> {
         font-weight: 700;
       }
 
+      .finger {
+        padding-inline: 0.3rem;
+        border-radius: 0.5rem;
+        background: color-mix(in oklab, currentcolor 20%, transparent);
+        font-size: 0.8rem;
+        font-weight: 700;
+      }
+
       .legend {
         display: flex;
         align-items: center;
@@ -471,9 +532,18 @@ export class DrillPage extends Component<Signature> {
       }
 
       .keys {
+        position: relative;
         /* so that the sheet fits on a laptop too */
         height: clamp(8rem, calc(60vh - 22rem), 16rem);
         border-top: 3px solid var(--app-accent-2);
+      }
+
+      /* room for the palm, also while the hand is hidden, so that the piano does not move */
+      .has-hand {
+        --palm: clamp(3rem, calc(40vh - 19rem), 7rem);
+
+        margin-bottom: var(--palm);
+        clip-path: inset(-2rem 0 calc(-1 * var(--palm)));
       }
     </style>
   </template>
