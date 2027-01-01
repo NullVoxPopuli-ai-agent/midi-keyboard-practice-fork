@@ -394,7 +394,11 @@ export class DrillPage extends Component<Signature> {
         {{/if}}
 
         {{#if this.hasNoteStats}}
-          <NoteStats @days={{this.session.noteDays}} @isByEar={{this.session.isByEar}} />
+          <NoteStats
+            @days={{this.session.noteDays}}
+            @recent={{this.session.recentGuesses}}
+            @isByEar={{this.session.isByEar}}
+          />
         {{/if}}
       </div>
 

@@ -705,18 +705,18 @@ module("Application | fundamentals", function (hooks) {
 
     await visit("/fundamentals/notes");
     assert.dom("[data-test-note-stats]").includesText("by name");
-    assert.dom(stat("right")).hasText(/^\s*Right\s+–\s+–\s*$/);
+    assert.dom(stat("right")).hasText(/^\s*Right\s+–\s+–\s+–\s*$/);
 
     await click(checkbox("By ear"));
     assert.dom("[data-test-note-stats]").includesText("by ear").includesText("Jan 31");
-    assert.dom(stat("right")).hasText(/^\s*Right\s+–\s+25%\s*$/);
-    assert.dom(stat("away")).hasText(/average\s+–\s+2\.5\s*$/);
+    assert.dom(stat("right")).hasText(/^\s*Right\s+–\s+–\s+25%\s*$/);
+    assert.dom(stat("away")).hasText(/average\s+–\s+–\s+2\.5\s*$/);
     assert.dom(stat("by-note")).hasAria("label", /C: 25%, 1 of 4; C♯: not asked/);
 
     // below all notes that the drill asks
     await controller.press(21);
     await controller.release(21);
-    assert.dom(stat("notes")).hasText(/^\s*Notes\s+–\s+4\s*$/, "a change now is a hint");
+    assert.dom(stat("notes")).hasText(/^\s*Notes\s+–\s+–\s+4\s*$/, "a change now is a hint");
 
     await controller.press(22);
     await controller.release(22);
@@ -728,26 +728,26 @@ module("Application | fundamentals", function (hooks) {
     await controller.press(note);
     await controller.release(note);
     assert.true(isFound());
-    assert.dom(stat("notes")).hasText(/^\s*Notes\s+1\s+4\s*$/);
-    assert.dom(stat("right")).hasText(/^\s*Right\s+0%\s+25%\s*$/);
+    assert.dom(stat("notes")).hasText(/^\s*Notes\s+1\s+1\s+4\s*$/);
+    assert.dom(stat("right")).hasText(/^\s*Right\s+0%\s+0%\s+25%\s*$/);
     assert.dom(stat("away")).includesText(`${note - 21}.0`, "only the first guess counts");
     assert.dom(stat("right-chart")).hasAria("label", /Jan 31: 25%, .*: 0%$/);
     assert.dom(stat("away-chart")).hasAria("label", /Jan 31: 2\.5, /);
 
     await waitUntil(() => !isFound());
     await click(control("button", "Skip"));
-    assert.dom(stat("notes")).hasText(/^\s*Notes\s+1\s+4\s*$/, "skipped without a guess");
+    assert.dom(stat("notes")).hasText(/^\s*Notes\s+1\s+1\s+4\s*$/, "skipped without a guess");
 
     await controller.press(21);
     await click(control("button", "Skip"));
-    assert.dom(stat("notes")).hasText(/^\s*Notes\s+2\s+4\s*$/, "skipped after a wrong guess");
+    assert.dom(stat("notes")).hasText(/^\s*Notes\s+2\s+2\s+4\s*$/, "skipped after a wrong guess");
 
     await visit("/fundamentals/chords");
     assert.dom("[data-test-note-stats]").doesNotExist();
 
     await visit("/fundamentals/notes");
     await click(checkbox("By ear"));
-    assert.dom(stat("notes")).hasText(/^\s*Notes\s+2\s+4\s*$/, "it is remembered");
+    assert.dom(stat("notes")).hasText(/^\s*Notes\s+2\s+2\s+4\s*$/, "it is remembered");
   });
 
   test("a note whose answer is known does not count as a guess", async function (assert) {
@@ -766,7 +766,7 @@ module("Application | fundamentals", function (hooks) {
     await click(checkbox("Show the keys"));
     await press(note);
     assert.dom("main").includesText("2 of 2 without a mistake");
-    assert.dom(NOTES).hasText(/^\s*Notes\s+–\s+–\s*$/, "it was lit, and then it was a repeat");
+    assert.dom(NOTES).hasText(/^\s*Notes\s+–\s+–\s+–\s*$/, "it was lit, and then it was a repeat");
   });
 
   test("it says how many mistakes are left before the answer lights up", async function (assert) {

@@ -2,10 +2,13 @@ import { module, test } from "qunit";
 
 import {
   addGuess,
+  addRecent,
   averageKeysAway,
   percentRight,
   readHistory,
+  readRecent,
   tallyOf,
+  tallyRecent,
   totalOf,
 } from "#app/routes/fundamentals/drill/guesses.ts";
 import { setupController } from "#test-helpers/midi.ts";
@@ -39,6 +42,21 @@ module("Unit | guesses", function (hooks) {
     assert.deepEqual(tallyOf(days, 0), { asked: 3, right: 2, keysAway: 5 }, "C, in all octaves");
     assert.strictEqual(tallyOf(days, 1), undefined);
     assert.strictEqual(history.name?.length, 1);
+  });
+
+  test("only the last 10 guesses are recent", function (assert) {
+    addRecent("name", 60, 61);
+    addRecent("ear", 60, 90);
+    for (let i = 0; i < 8; i++) addRecent("ear", 60, 60);
+    addRecent("ear", 60, 57);
+    assert.deepEqual(tallyRecent(readRecent().ear ?? []), { asked: 10, right: 8, keysAway: 33 });
+
+    addRecent("ear", 60, 62);
+    assert.deepEqual(tallyRecent(readRecent().ear ?? []), { asked: 10, right: 8, keysAway: 5 });
+    assert.deepEqual(readRecent().name, [1]);
+
+    localStorage.setItem("midi-keyboard-practice:recent-note-guesses", '{"ear":["x"]}');
+    assert.deepEqual(readRecent(), {}, "not valid");
   });
 
   test("saved guesses that are not valid are ignored", function (assert) {
