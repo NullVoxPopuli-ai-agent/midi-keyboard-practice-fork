@@ -19,6 +19,7 @@ Notes fall toward the keys, and playback waits until you press the right ones.
   "Show the keys" lights up the keys.
   Each scale that you finish gets a score for even timing. 100% is the same time between all keys, at any tempo. 90% means that the gaps are on average 10% longer or shorter than the average gap.
   A key that is still down more than 50 ms after the next one is an overlap. Its name shows at once, and it takes away the score of that gap: one overlap in a scale of 15 notes costs about 7%.
+  After the scale, a chart shows which gaps were too long or too short, and how much of the score they cost. It stays until you finish the next scale.
   The browser remembers the scores of each scale, and a chart shows the average of each day.
   An exercise repeats until you skip it. "Random from this drill" and "Random from all drills" go on to a random one instead.
   "Circle of fifths" goes on to the same exercise with one more sharp or flat: C, G, F, D, B♭, and so on. "Order" can also go around in fifths or in fourths. Pick a root on the circle to start there.

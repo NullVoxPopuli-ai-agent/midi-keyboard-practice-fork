@@ -8,7 +8,7 @@ import { nameKeys } from "#utils/theory.ts";
 
 import { isOrderId, nextRoot, type OrderId } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, isPlayable, type Question, questionsFor } from "./drills.ts";
-import { addScore, LONGEST_OVERLAP_MS, timingScoreOf } from "./evenness.ts";
+import { addScore, changesOf, evennessOf, LONGEST_OVERLAP_MS, timingScoreOf } from "./evenness.ts";
 
 import type { Timing } from "./even-timing.gts";
 import type AudioService from "#services/audio.ts";
@@ -101,6 +101,19 @@ class Progress {
     return this.#wasPaused ? undefined : timingScoreOf(this.#times, this.overlaps.size);
   }
 
+  get evenness() {
+    return evennessOf(this.#times);
+  }
+
+  /** From each key to the next one */
+  get gaps() {
+    return (changesOf(this.#times) ?? []).map((change, step) => {
+      const { held, next } = this.namesFrom(step);
+
+      return { from: held, to: next, change };
+    });
+  }
+
   /** False when it is not known yet if a key that is down overlaps too long */
   get isTimingKnown() {
     return [...this.#sounding.values()].every(
@@ -108,8 +121,8 @@ class Progress {
     );
   }
 
-  /** The names of a key that was down too long, and of the key after it */
-  namesOfOverlap(step: number) {
+  /** The names of a key, and of the key after it */
+  namesFrom(step: number) {
     const nameOf = (index: number) => this.question.steps[index]?.names[0] ?? "";
 
     return { held: nameOf(step), next: nameOf(step + 1) };
@@ -435,7 +448,7 @@ export class DrillSession {
     const overlap = [...(progress?.overlaps ?? [])].at(-1);
 
     if (progress?.drill.hasEvenTiming && overlap !== undefined) {
-      const { held, next } = progress.namesOfOverlap(overlap);
+      const { held, next } = progress.namesFrom(overlap);
 
       return `${held} was still down after you pressed ${next}. Let go of it sooner.`;
     }
@@ -640,14 +653,16 @@ export class DrillSession {
 
     this.#unscored = undefined;
 
-    const { drill, question, timingScore, overlaps } = done;
+    const { drill, question, timingScore, evenness, gaps, overlaps } = done;
 
-    if (!drill.hasEvenTiming || timingScore === undefined) return;
+    if (!drill.hasEvenTiming || timingScore === undefined || evenness === undefined) return;
 
     this.timing = {
       title: question.title,
       days: addScore(question.title, timingScore),
-      overlaps: [...overlaps].map((step) => done.namesOfOverlap(step)),
+      gaps,
+      cost: { uneven: 100 - evenness, overlaps: evenness - timingScore },
+      overlaps: [...overlaps].map((step) => done.namesFrom(step)),
     };
   }
 

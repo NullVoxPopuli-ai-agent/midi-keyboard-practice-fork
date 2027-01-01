@@ -3,20 +3,24 @@ import Component from "@glimmer/component";
 import { Percent } from "#components/score-board.gts";
 
 import { averageOf, type Day } from "./evenness.ts";
+import { type Gap, GapChart } from "./gap-chart.gts";
 
 export interface Timing {
   /** The exercise that was played */
   title: string;
   /** Not empty. The last day has the newest score. */
   days: readonly Day[];
+  gaps: readonly Gap[];
+  /** In percent of the score */
+  cost: { uneven: number; overlaps: number };
   /** The keys that were still down too long after the next one */
   overlaps: readonly { held: string; next: string }[];
 }
 
-const MOST_NAMES = 3;
+const MOST_NAMES = 2;
 
-const WIDTH = 240;
-const HEIGHT = 96;
+const WIDTH = 320;
+const HEIGHT = 60;
 const LEFT = 36;
 const RIGHT = 8;
 const TOP = 10;
@@ -181,11 +185,14 @@ export class EvenTiming extends Component<Signature> {
 
   <template>
     <section class="timing" aria-labelledby="even-timing" data-test-timing>
-      <h2 id="even-timing">Even timing</h2>
+      <h2 id="even-timing" data-test-timing-title>Even timing{{if
+          @timing
+          ": "
+        }}{{@timing.title}}</h2>
 
       <dl>
         <div data-test-timing-score>
-          <dt>{{if @timing @timing.title "This time"}}</dt>
+          <dt>This time</dt>
           <dd><Percent @value={{this.percent}} /></dd>
         </div>
         <div data-test-timing-last>
@@ -201,6 +208,17 @@ export class EvenTiming extends Component<Signature> {
           <dd><Percent @value={{if this.dayBefore (averageOf this.dayBefore)}} /></dd>
         </div>
       </dl>
+
+      <div class="gaps">
+        {{#if @timing}}
+          <GapChart @gaps={{@timing.gaps}} />
+          <p data-test-timing-cost>
+            Uneven gaps cost
+            {{@timing.cost.uneven}}%, and overlaps cost
+            {{@timing.cost.overlaps}}%.
+          </p>
+        {{/if}}
+      </div>
 
       <p
         class="overlaps"
@@ -223,9 +241,9 @@ export class EvenTiming extends Component<Signature> {
       .timing {
         flex: none;
         display: grid;
-        gap: 0.5rem;
-        width: 17rem;
-        padding: 0.75rem 1rem;
+        gap: 0.35rem;
+        width: 24rem;
+        padding: 0.6rem 1rem;
         border: 1px solid var(--app-line);
         border-radius: 0.5rem;
         font-variant-numeric: tabular-nums;
@@ -243,9 +261,8 @@ export class EvenTiming extends Component<Signature> {
       }
 
       dl {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.25rem 1rem;
+        display: flex;
+        justify-content: space-between;
       }
 
       dt,
@@ -254,9 +271,14 @@ export class EvenTiming extends Component<Signature> {
         opacity: 0.75;
       }
 
-      /* two lines, so that the page does not move */
+      /* as high as the chart and its text, so that the page does not move */
+      .gaps {
+        min-height: 7.6rem;
+      }
+
+      /* one line, so that the page does not move */
       .overlaps {
-        min-height: 2.5rem;
+        min-height: 1.25rem;
         line-height: 1.25rem;
       }
 
@@ -267,7 +289,7 @@ export class EvenTiming extends Component<Signature> {
 
       /* as high as the chart, so that the page does not move */
       .trend {
-        min-height: 6rem;
+        min-height: 4.2rem;
       }
     </style>
   </template>
