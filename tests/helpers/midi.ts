@@ -8,12 +8,13 @@ const NOTE_OFF = 0x80;
 interface FakeInput {
   name: string;
   state: "connected";
-  onmidimessage: ((event: { data: Uint8Array }) => void) | null;
+  onmidimessage: ((event: { data: Uint8Array; timeStamp: number }) => void) | null;
 }
 
 export interface FakeController {
-  press: (midi: number) => Promise<void>;
-  release: (midi: number) => Promise<void>;
+  /** `time` is when the key went down, in milliseconds. Without it, that is now. */
+  press: (midi: number, time?: number) => Promise<void>;
+  release: (midi: number, time?: number) => Promise<void>;
 }
 
 /** Plugs in a MIDI controller that the test plays. It also starts with no saved settings. */
@@ -38,14 +39,14 @@ export function setupController(hooks: NestedHooks): FakeController {
     localStorage.clear();
   });
 
-  const send = async (...data: number[]) => {
-    input.onmidimessage?.({ data: Uint8Array.from(data) });
+  const send = async (data: number[], timeStamp = performance.now()) => {
+    input.onmidimessage?.({ data: Uint8Array.from(data), timeStamp });
     await settled();
   };
 
   return {
-    press: (midi) => send(NOTE_ON, midi, 90),
-    release: (midi) => send(NOTE_OFF, midi, 0),
+    press: (midi, time) => send([NOTE_ON, midi, 90], time),
+    release: (midi, time) => send([NOTE_OFF, midi, 0], time),
   };
 }
 
