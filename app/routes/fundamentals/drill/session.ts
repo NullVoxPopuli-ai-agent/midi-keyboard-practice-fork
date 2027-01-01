@@ -9,6 +9,7 @@ import { nameKeys } from "#utils/theory.ts";
 import { isOrderId, nextRoot, type OrderId } from "./circle-of-fifths.gts";
 import { type Drill, DRILLS, isPlayable, type Question, questionsFor } from "./drills.ts";
 import { addScore, changesOf, evennessOf, LONGEST_OVERLAP_MS, timingScoreOf } from "./evenness.ts";
+import { fingersFor, type Hand, placeHand } from "./fingering.ts";
 
 import type { Timing } from "./even-timing.gts";
 import type AudioService from "#services/audio.ts";
@@ -30,8 +31,10 @@ const RANDOM_IN_DRILL_KEY = "random-in-drill";
 const CIRCLE_KEY = "circle-of-fifths";
 const CIRCLE_ORDER_KEY = "circle-order";
 const KEY_SIGNATURE_KEY = "key-signature";
+const HAND_KEY = "hand";
 const WHOLE_KEYBOARD_KEY = "whole-keyboard";
 const isBoolean = (value: unknown) => typeof value === "boolean";
+const isHand = (value: unknown) => value === "left" || value === "right";
 
 const MIDDLE_C = 60;
 
@@ -283,6 +286,8 @@ export class DrillSession {
   @tracked showsKeys = false;
   /** Without it, each note on the sheet has its own sharp or flat */
   @tracked showsKeySignature = readSetting(KEY_SIGNATURE_KEY, false, isBoolean);
+  /** The hand to show the fingers of */
+  @tracked hand = readSetting<Hand | undefined>(HAND_KEY, undefined, isHand);
   @tracked private wantsWholeKeyboard = readSetting(WHOLE_KEYBOARD_KEY, false, isBoolean);
   @tracked isByEar = false;
   @tracked isPaused = false;
@@ -502,6 +507,29 @@ export class DrillSession {
     return this.showsKeys || (this.progress?.mistakesInStep ?? 0) >= MISTAKES_BEFORE_HELP;
   }
 
+  /** For each step, in the order of its keys */
+  @cached
+  get fingers() {
+    const { question, hand } = this;
+
+    return question && hand ? fingersFor(question, hand) : [];
+  }
+
+  /** The fingers give away the keys, so they show only as help */
+  @cached
+  get placedHand() {
+    const { progress, hand, fingers } = this;
+
+    if (!progress || !hand || !this.isHelping || fingers.length === 0) return;
+
+    const { steps } = progress.question;
+
+    return {
+      hand,
+      placed: placeHand(steps, fingers, Math.min(progress.step, steps.length - 1), hand),
+    };
+  }
+
   /* Choices ---------------------------------------------------------------- */
 
   toggleItem = (name: string) => {
@@ -560,6 +588,13 @@ export class DrillSession {
 
   toggleShowsKeys = () => {
     this.showsKeys = !this.showsKeys;
+  };
+
+  setHand = (hand: Hand | undefined) => {
+    this.hand = hand;
+    writeSetting(HAND_KEY, hand ?? null);
+    // without the keys there is no hand to see
+    if (hand) this.showsKeys = true;
   };
 
   toggleKeySignature = () => {
