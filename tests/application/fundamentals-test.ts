@@ -152,7 +152,8 @@ module("Application | fundamentals", function (hooks) {
     assert.dom(score("score")).includesText("–");
 
     await play([200]);
-    assert.dom(score("score")).includesText("C major").includesText("100%");
+    assert.dom(score("title")).hasText("Even timing: C major");
+    assert.dom(score("score")).includesText("100%");
     assert.dom(score("last")).includesText("70%");
     assert.dom(score("before")).includesText("Jan 31").includesText("65%");
 
@@ -164,7 +165,7 @@ module("Application | fundamentals", function (hooks) {
     assert.dom(score("chart")).hasAria("label", /Jan 31: 65%, .*: 90%$/);
 
     await fillIn("select", "2");
-    assert.dom(score("score")).includesText("C major", "it stays until the next scale is done");
+    assert.dom(score("title")).includesText("C major", "it stays until the next scale is done");
 
     await visit("/fundamentals/chords");
     assert.dom("[data-test-timing]").doesNotExist();
@@ -217,6 +218,48 @@ module("Application | fundamentals", function (hooks) {
     await controller.release(root, time + 300);
     assert.dom(FEEDBACK).hasText(/^C\d was still down after you pressed D\d/);
     assert.dom("li[data-overlap]").exists({ count: 1 }).hasText(/C/);
+  });
+
+  test("the gaps of the last scale stay, and show what uneven timing costs", async function (assert) {
+    const C_MAJOR = [0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0];
+    const GAPS = "[data-test-timing-gaps]";
+    const COST = "[data-test-timing-cost]";
+    const score = "[data-test-timing-score]";
+    let time = 1000;
+
+    await visit("/fundamentals/scales");
+    await fillIn("select", "0");
+    await click(checkbox("Show the keys"));
+    assert.dom(GAPS).doesNotExist();
+
+    const [root = 0] = litKeys();
+    const press = async (key: number, gap: number) => {
+      await controller.press(key, time);
+      await controller.release(key, time + 50);
+      time += gap;
+    };
+
+    for (const [index, key] of C_MAJOR.entries()) {
+      await press(root + key, index % 2 ? 480 : 320);
+    }
+
+    assert.dom(score).includesText("80%");
+    assert.dom(COST).hasText("Uneven gaps cost 20%, and overlaps cost 0%.");
+    assert
+      .dom(GAPS)
+      .hasAria("label", /C\d to D\d: 20% shorter, D\d to E\d: 20% longer/)
+      .hasAria("label", /D\d to C\d: 20% longer$/);
+    assert.dom(`${GAPS} [data-uneven]`).exists({ count: 14 });
+
+    await press(root, 200);
+    await press(root + 2, 200);
+    assert.dom(score).includesText("80%", "the next scale does not clear it");
+    assert.dom(`${GAPS} [data-uneven]`).exists({ count: 14 });
+
+    for (const key of C_MAJOR.slice(2)) await press(root + key, 200);
+
+    assert.dom(score).includesText("100%");
+    assert.dom(`${GAPS} [data-uneven]`).doesNotExist("the next result replaces it");
   });
 
   test("a scale that was paused has no score for even timing", async function (assert) {

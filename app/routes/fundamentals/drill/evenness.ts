@@ -33,13 +33,8 @@ const meanOf = (values: readonly number[]) =>
 
 export const averageOf = (day: Day) => Math.round(meanOf(day.percents));
 
-/**
- * How equal the gaps between key presses are, from 0 to 100.
- *
- * It is 100 minus how far a gap is from the average gap, in percent of that average.
- * So it does not depend on the tempo.
- */
-export function evennessOf(times: readonly number[]): number | undefined {
+/** How much longer each gap is than the average gap: 0.2 is 20% longer, and -0.2 is 20% shorter */
+export function changesOf(times: readonly number[]): readonly number[] | undefined {
   const gaps = times.slice(1).map((time, index) => time - (times[index] ?? time));
 
   // one gap is always equal to itself
@@ -49,10 +44,22 @@ export function evennessOf(times: readonly number[]): number | undefined {
 
   if (average <= 0) return;
 
-  const distance = meanOf(gaps.map((gap) => Math.abs(gap - average)));
+  return gaps.map((gap) => gap / average - 1);
+}
+
+/**
+ * How equal the gaps between key presses are, from 0 to 100.
+ *
+ * It is 100 minus how far a gap is from the average gap, in percent of that average.
+ * So it does not depend on the tempo.
+ */
+export function evennessOf(times: readonly number[]): number | undefined {
+  const changes = changesOf(times);
+
+  if (!changes) return;
 
   // the small number is for float errors
-  return Math.max(0, Math.floor((1 - distance / average) * 100 + 1e-6));
+  return Math.max(0, Math.floor((1 - meanOf(changes.map(Math.abs))) * 100 + 1e-6));
 }
 
 /** Smooth playing has short overlaps, and those are not a mistake */
